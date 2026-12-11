@@ -5,7 +5,7 @@ from state.app_state import AppState
 
 def main(page: ft.Page):
     # 1. Configurações da Janela
-    page.title = "APEC - Controle de Gastos"
+    page.title = "APEC - Planejamento, Execução e Controle"
     page.theme_mode = ft.ThemeMode.DARK
 
     page.theme = ft.Theme(page_transitions=ft.PageTransitionsTheme(

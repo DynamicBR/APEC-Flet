@@ -33,10 +33,20 @@ def SettingsView():
             ft.SnackBar(ft.Text("Configurações atualizadas com sucesso!"), open=True, bgcolor=ft.Colors.GREEN_700)
         )
         ft.context.page.update()
-        ft.context.page.navigate("/home")
+        ft.context.page.navigate("/expenses")
 
     return ft.View(
         route="/settings",
+        appbar=ft.AppBar(
+            leading=ft.IconButton(
+                icon=ft.Icons.GRID_VIEW_ROUNDED,
+                tooltip="Voltar ao Hub Principal",
+                on_click=lambda e: ft.context.page.navigate("/"),
+            ),
+            automatically_imply_leading=False,
+            title=ft.Text("Configurações"),
+            bgcolor=ft.Colors.SURFACE_BRIGHT,
+        ),
         navigation_bar=CustomNavigationBar(),
         controls=[
             ft.GestureDetector(

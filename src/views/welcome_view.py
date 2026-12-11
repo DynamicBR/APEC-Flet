@@ -25,14 +25,14 @@ def WelcomeView():
                         ft.Text(
                             value="Aplicativo de Planejamento Execução e Controle",
                             size=16,
-                            color=ft.Colors.WHITE70
+                            color=ft.Colors.WHITE_70
                         ),
                         ft.Container(height=20),
 
                         ft.Button(
                             "Começar",
                             icon=ft.Icons.ARROW_FORWARD,
-                            on_click=lambda e: ft.context.page.navigate("/home")
+                            on_click=lambda e: ft.context.page.navigate("/")
                         )
                     ],
                     alignment=ft.MainAxisAlignment.CENTER,

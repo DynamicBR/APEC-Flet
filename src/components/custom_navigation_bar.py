@@ -1,13 +1,10 @@
 import flet as ft
-import select
-
-from flet.controls.core import icon
 
 
 @ft.component
 def CustomNavigationBar():
     """
-    Componente do rodapé reutilizável que gerencia a navegação entre as telas principais
+    Componente do rodapé reutilizável da seção de Gastos.
     """
     selected_index = 0
     if ft.is_route_active("/stats"):
@@ -20,7 +17,7 @@ def CustomNavigationBar():
         index = e.control.selected_index
 
         if index == 0:
-            ft.context.page.navigate("/home")
+            ft.context.page.navigate("/expenses")
         elif index == 1:
             ft.context.page.navigate("/stats")
         elif index == 2:
@@ -33,17 +30,17 @@ def CustomNavigationBar():
             ft.NavigationBarDestination(
                 icon=ft.Icons.HOME_OUTLINED,
                 selected_icon=ft.Icons.HOME,
-                label="Início"
+                label="Gastos",
             ),
             ft.NavigationBarDestination(
                 icon=ft.Icons.PIE_CHART_OUTLINE,
                 selected_icon=ft.Icons.PIE_CHART,
-                label="Estatísticas"
+                label="Estatísticas",
             ),
             ft.NavigationBarDestination(
                 icon=ft.Icons.SETTINGS_OUTLINED,
                 selected_icon=ft.Icons.SETTINGS,
-                label="Ajustes"
-            )
-        ]
+                label="Ajustes",
+            ),
+        ],
     )

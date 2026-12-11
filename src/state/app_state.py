@@ -1,6 +1,11 @@
+from collections import defaultdict
 from database.database_manager import DatabaseManager
 from models.gasto import Gasto
 from models.configuracao import Configuracao
+from models.pasta import Pasta
+from models.anotacao import Anotacao
+from models.item_tarefa import ItemTarefa
+
 
 class AppState:
     _instance = None
@@ -17,7 +22,14 @@ class AppState:
             self.db_manager = DatabaseManager()
 
             self.gastos: list[Gasto] = []
-            self.config: Configuracao = None
+            self.config: Configuracao | None = None
+
+            self.pastas: list[Pasta] = []
+            self.anotacoes: list[Anotacao] = []
+            self.itens_por_anotacao: dict[int, list[ItemTarefa]] = {}
+
+            # Filtro de pasta selecionado na seção de anotações ("todas", "sem_pasta", ou int id da pasta)
+            self.pasta_filtro_ativa: str | int = "todas"
 
             self._listeners = []
             self._inicializado = True
@@ -29,20 +41,37 @@ class AppState:
 
     def remove_listener(self, listener_callback):
         """Remove a tela dos ouvintes"""
-        # Correção: Agora verifica se está na lista antes de remover
         if listener_callback in self._listeners:
             self._listeners.remove(listener_callback)
 
     def notificar_listeners(self):
         """Avisa todas as telas sintonizadas que elas precisam se atualizar"""
-        for listener in self._listeners:
+        for listener in list(self._listeners):
             listener()
 
     def fetch_dados(self):
         """Busca os dados mais recentes do banco e atualiza a memória"""
         self.gastos = self.db_manager.listar_gastos()
         self.config = self.db_manager.obter_configuracao()
+
+        self.pastas = self.db_manager.listar_pastas()
+        self.anotacoes = self.db_manager.listar_anotacoes()
+
+        agrupados: dict[int, list[ItemTarefa]] = defaultdict(list)
+        for item in self.db_manager.listar_todos_itens_tarefa():
+            agrupados[item.anotacao_id].append(item)
+        self.itens_por_anotacao = dict(agrupados)
+
+        if isinstance(self.pasta_filtro_ativa, int):
+            ids_existentes = {p.id for p in self.pastas}
+            if self.pasta_filtro_ativa not in ids_existentes:
+                self.pasta_filtro_ativa = "todas"
+
         self.notificar_listeners()
+
+    # ========================
+    # Gastos e Configurações
+    # ========================
 
     def adicionar_gasto(self, gasto: Gasto):
         """Salva no banco, busca a lista atualizada e avisa as telas"""
@@ -57,4 +86,84 @@ class AppState:
     def salvar_configuracao(self, nova_config: Configuracao):
         """Atualiza as configurações no banco e avisa as telas"""
         self.db_manager.salvar_configuracao(nova_config)
+        self.fetch_dados()
+
+    # ========================
+    # Pastas
+    # ========================
+
+    def definir_pasta_filtro(self, filtro: str | int):
+        self.pasta_filtro_ativa = filtro
+        self.notificar_listeners()
+
+    def criar_pasta(self, nome: str, cor: str = "BLUE_400") -> Pasta:
+        pasta = self.db_manager.criar_pasta(nome=nome, cor=cor)
+        self.fetch_dados()
+        return pasta
+
+    def atualizar_pasta(self, id_pasta: int, nome: str, cor: str | None = None):
+        self.db_manager.atualizar_pasta(id_pasta=id_pasta, nome=nome, cor=cor)
+        self.fetch_dados()
+
+    def remover_pasta(self, id_pasta: int):
+        if self.pasta_filtro_ativa == id_pasta:
+            self.pasta_filtro_ativa = "todas"
+        self.db_manager.excluir_pasta(id_pasta)
+        self.fetch_dados()
+
+    # ========================
+    # Anotações
+    # ========================
+
+    def criar_anotacao(
+        self,
+        titulo: str,
+        tipo: str,
+        pasta_id: int | None = None,
+        conteudo: str = "",
+    ) -> Anotacao:
+        nota = self.db_manager.criar_anotacao(
+            titulo=titulo,
+            tipo=tipo,
+            pasta_id=pasta_id,
+            conteudo=conteudo,
+        )
+        self.fetch_dados()
+        return nota
+
+    def salvar_anotacao(self, anotacao: Anotacao):
+        self.db_manager.salvar_anotacao(anotacao)
+        self.fetch_dados()
+
+    def mover_anotacao_pasta(self, id_anotacao: int, pasta_id: int | None):
+        self.db_manager.mover_anotacao_pasta(id_anotacao=id_anotacao, pasta_id=pasta_id)
+        self.fetch_dados()
+
+    def remover_anotacao(self, id_anotacao: int):
+        self.db_manager.excluir_anotacao(id_anotacao)
+        self.fetch_dados()
+
+    # ========================
+    # Itens de Tarefa
+    # ========================
+
+    def adicionar_item_tarefa(self, id_anotacao: int, texto: str) -> ItemTarefa:
+        item = self.db_manager.adicionar_item_tarefa(id_anotacao=id_anotacao, texto=texto)
+        self.fetch_dados()
+        return item
+
+    def alternar_item_tarefa(self, id_item: int, concluida: bool | None = None):
+        self.db_manager.alternar_item_tarefa(id_item=id_item, concluida=concluida)
+        self.fetch_dados()
+
+    def editar_item_tarefa(self, id_item: int, novo_texto: str):
+        self.db_manager.editar_item_tarefa(id_item=id_item, novo_texto=novo_texto)
+        self.fetch_dados()
+
+    def remover_item_tarefa(self, id_item: int):
+        self.db_manager.excluir_item_tarefa(id_item)
+        self.fetch_dados()
+
+    def limpar_itens_concluidos(self, id_anotacao: int):
+        self.db_manager.limpar_itens_concluidos(id_anotacao)
         self.fetch_dados()

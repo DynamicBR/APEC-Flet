@@ -1,0 +1,939 @@
+import flet as ft
+from state.app_state import AppState
+from utils.rich_text_utils import (
+    TAMANHOS_FONTE,
+    ajustar_spans_apos_edicao,
+    aplicar_estilo_selecao,
+    aplicar_lista_ou_bloco,
+    carregar_spans,
+    construir_text_spans,
+    normalizar_spans,
+    obter_estilo_na_selecao,
+    processar_enter_em_lista,
+    serializar_spans,
+)
+from viewmodels.notas_viewmodel import NotasViewModel
+
+
+_CAUSAS_CURSOR_USUARIO = {
+    ft.TextSelectionChangeCause.TAP,
+    ft.TextSelectionChangeCause.KEYBOARD,
+    ft.TextSelectionChangeCause.DOUBLE_TAP,
+    ft.TextSelectionChangeCause.DRAG,
+    ft.TextSelectionChangeCause.LONG_PRESS,
+}
+
+
+def _notificar(texto: str, cor=ft.Colors.GREEN_700):
+    ft.context.page.overlay.append(
+        ft.SnackBar(ft.Text(texto), open=True, bgcolor=cor)
+    )
+    ft.context.page.update()
+
+
+def _converter_text_align(alinhamento: str) -> ft.TextAlign:
+    if alinhamento == "center":
+        return ft.TextAlign.CENTER
+    if alinhamento == "right":
+        return ft.TextAlign.RIGHT
+    if alinhamento == "justify":
+        return ft.TextAlign.JUSTIFY
+    return ft.TextAlign.LEFT
+
+
+@ft.component
+def BotaoToolbar(
+    icone=None,
+    texto: str | None = None,
+    ativo: bool = False,
+    tooltip: str = "",
+    on_click=None,
+):
+    conteudo = (
+        ft.Icon(
+            icone,
+            size=17,
+            color=ft.Colors.WHITE if ativo else ft.Colors.WHITE_70,
+        )
+        if icone is not None
+        else ft.Text(
+            texto or "",
+            size=12,
+            weight=ft.FontWeight.BOLD,
+            color=ft.Colors.WHITE if ativo else ft.Colors.WHITE_70,
+        )
+    )
+    return ft.Container(
+        ink=True,
+        on_click=on_click,
+        tooltip=tooltip,
+        bgcolor=ft.Colors.BLUE_700 if ativo else ft.Colors.BLACK_26,
+        border=ft.Border.all(
+            1,
+            ft.Colors.BLUE_300 if ativo else ft.Colors.WHITE_12,
+        ),
+        border_radius=8,
+        padding=ft.Padding.symmetric(horizontal=9, vertical=6),
+        alignment=ft.Alignment.CENTER,
+        content=conteudo,
+    )
+
+
+@ft.component
+def DocumentNoteView():
+    """
+    Editor de Documentos Simples ("estilo Word") com:
+    - Formatação global ou por trecho selecionado (tamanho da fonte, negrito, itálico, sublinhado)
+    - Alinhamento Esquerda, Centro, Direita e Justificado
+    - Continuação automática de listas com marcadores e numeradas ao pressionar Enter
+    - Prévia formatada ao vivo e Modo Leitura completa
+    """
+    params = ft.use_route_params()
+    try:
+        note_id = int(params.get("note_id", "0"))
+    except ValueError:
+        note_id = 0
+
+    app_state = AppState()
+    vm = NotasViewModel()
+
+    _, set_atualizar = ft.use_state(False)
+
+    def ao_mudar_estado():
+        set_atualizar(lambda x: not x)
+
+    def gerenciar_inscricao():
+        app_state.add_listener(ao_mudar_estado)
+        return lambda: app_state.remove_listener(ao_mudar_estado)
+
+    ft.use_effect(gerenciar_inscricao, [])
+
+    nota = vm.obter_anotacao_por_id(note_id)
+
+    spans_iniciais = carregar_spans(nota.doc_spans) if nota else []
+    nota_carregada_id, set_nota_carregada_id = ft.use_state(nota.id if nota else -1)
+    titulo, set_titulo = ft.use_state(nota.titulo if nota else "")
+    conteudo, set_conteudo = ft.use_state((nota.conteudo or "") if nota else "")
+    font_size, set_font_size = ft.use_state((nota.doc_font_size or 16) if nota else 16)
+    negrito, set_negrito = ft.use_state(bool(nota.doc_bold) if nota else False)
+    italico, set_italico = ft.use_state(bool(nota.doc_italic) if nota else False)
+    sublinhado, set_sublinhado = ft.use_state(
+        bool(nota.doc_underline) if nota else False
+    )
+    alinhamento, set_alinhamento = ft.use_state(
+        (nota.doc_align or "left") if nota else "left"
+    )
+    spans, set_spans = ft.use_state(spans_iniciais)
+
+    selecao_ativa, set_selecao_ativa = ft.use_state(None)  # None ou (start, end)
+    pending_selection, set_pending_selection = ft.use_state(None)
+    mostrar_previa_ao_vivo, set_mostrar_previa_ao_vivo = ft.use_state(
+        bool(spans_iniciais)
+    )
+    modo_leitura, set_modo_leitura = ft.use_state(False)
+    modificado, set_modificado = ft.use_state(False)
+    confirmar_exclusao, set_confirmar_exclusao = ft.use_state(False)
+
+    editor_ref = ft.Ref[ft.TextField]()
+    cursor_pos_ref = ft.use_ref(len(conteudo))
+
+    if nota is not None and nota.id != nota_carregada_id:
+        novos_spans_db = carregar_spans(nota.doc_spans)
+        set_nota_carregada_id(nota.id)
+        set_titulo(nota.titulo)
+        set_conteudo(nota.conteudo or "")
+        set_font_size(nota.doc_font_size or 16)
+        set_negrito(bool(nota.doc_bold))
+        set_italico(bool(nota.doc_italic))
+        set_sublinhado(bool(nota.doc_underline))
+        set_alinhamento(nota.doc_align or "left")
+        set_spans(novos_spans_db)
+        set_mostrar_previa_ao_vivo(bool(novos_spans_db))
+        set_selecao_ativa(None)
+        set_pending_selection(None)
+        set_modificado(False)
+        cursor_pos_ref.current = len(nota.conteudo or "")
+
+    if nota is None:
+        ft.use_dialog(None)
+        return ft.View(
+            route=f"/notes/doc/{note_id}",
+            appbar=ft.AppBar(
+                leading=ft.IconButton(
+                    icon=ft.Icons.ARROW_BACK,
+                    on_click=lambda e: ft.context.page.navigate("/notes"),
+                ),
+                automatically_imply_leading=False,
+                title=ft.Text("Documento não encontrado"),
+                bgcolor=ft.Colors.SURFACE_BRIGHT,
+            ),
+            controls=[
+                ft.Container(
+                    expand=True,
+                    alignment=ft.Alignment.CENTER,
+                    content=ft.Button(
+                        "Voltar para Anotações",
+                        on_click=lambda e: ft.context.page.navigate("/notes"),
+                    ),
+                )
+            ],
+        )
+
+    tem_selecao = (
+        selecao_ativa is not None
+        and 0 <= selecao_ativa[0] < selecao_ativa[1] <= len(conteudo)
+    )
+
+    estilo_atual = (
+        obter_estilo_na_selecao(
+            spans,
+            selecao_ativa[0],
+            selecao_ativa[1],
+            font_size,
+            negrito,
+            italico,
+            sublinhado,
+        )
+        if tem_selecao
+        else {
+            "size": font_size,
+            "bold": negrito,
+            "italic": italico,
+            "underline": sublinhado,
+        }
+    )
+
+    def aplicar_salvamento(silencioso: bool = False):
+        titulo_limpo = titulo.strip() or "Novo Documento"
+        spans_limpos = normalizar_spans(spans, len(conteudo))
+        nota.titulo = titulo_limpo
+        nota.conteudo = conteudo
+        nota.doc_font_size = font_size
+        nota.doc_bold = negrito
+        nota.doc_italic = italico
+        nota.doc_underline = sublinhado
+        nota.doc_align = alinhamento
+        nota.doc_spans = serializar_spans(spans_limpos)
+        set_titulo(titulo_limpo)
+        set_spans(spans_limpos)
+        set_modificado(False)
+        app_state.salvar_anotacao(nota)
+        if not silencioso:
+            _notificar("Documento salvo com sucesso!")
+
+    def voltar(e=None):
+        if modificado:
+            aplicar_salvamento(silencioso=True)
+        ft.context.page.navigate("/notes")
+
+    def mudar_pasta(e):
+        val = e.control.value
+        pid = None if val == "sem_pasta" else int(val)
+        if modificado:
+            aplicar_salvamento(silencioso=True)
+        app_state.mover_anotacao_pasta(nota.id, pid)
+
+    def ao_mudar_selecao(e: ft.TextSelectionChangeEvent):
+        if pending_selection is not None:
+            set_pending_selection(None)
+        sel = e.selection
+        if sel is None or not sel.is_valid:
+            return
+        s, fim = sel.start, sel.end
+        cursor_pos_ref.current = fim
+        if s < fim and fim <= len(conteudo):
+            set_selecao_ativa((s, fim))
+        elif sel.is_collapsed and e.cause in _CAUSAS_CURSOR_USUARIO:
+            if selecao_ativa is not None:
+                set_selecao_ativa(None)
+
+    async def ao_alterar_conteudo(e):
+        antigo = conteudo
+        novo = e.control.value or ""
+
+        resultado_lista = processar_enter_em_lista(antigo, novo)
+        if resultado_lista is not None:
+            texto_final, nova_pos = resultado_lista
+            novos_spans = ajustar_spans_apos_edicao(spans, antigo, texto_final)
+            cursor_pos_ref.current = nova_pos
+            set_conteudo(texto_final)
+            set_spans(novos_spans)
+            set_selecao_ativa(None)
+            set_pending_selection(
+                ft.TextSelection(base_offset=nova_pos, extent_offset=nova_pos)
+            )
+            set_modificado(True)
+            if editor_ref.current is not None:
+                await editor_ref.current.focus()
+            return
+
+        novos_spans = ajustar_spans_apos_edicao(spans, antigo, novo)
+        set_conteudo(novo)
+        set_spans(novos_spans)
+        if pending_selection is not None:
+            set_pending_selection(None)
+        if selecao_ativa is not None:
+            set_selecao_ativa(None)
+        set_modificado(True)
+
+    def alterar_tamanho_fonte(delta: int):
+        if tem_selecao:
+            novos_spans = aplicar_estilo_selecao(
+                spans,
+                selecao_ativa[0],
+                selecao_ativa[1],
+                len(conteudo),
+                font_size,
+                negrito,
+                italico,
+                sublinhado,
+                delta_size=delta,
+            )
+            set_spans(novos_spans)
+            set_mostrar_previa_ao_vivo(True)
+            set_modificado(True)
+            return
+
+        if font_size in TAMANHOS_FONTE:
+            atual_idx = TAMANHOS_FONTE.index(font_size)
+        else:
+            atual_idx = min(
+                range(len(TAMANHOS_FONTE)),
+                key=lambda i: abs(TAMANHOS_FONTE[i] - font_size),
+            )
+        novo_idx = max(0, min(len(TAMANHOS_FONTE) - 1, atual_idx + delta))
+        if TAMANHOS_FONTE[novo_idx] != font_size:
+            set_font_size(TAMANHOS_FONTE[novo_idx])
+            set_modificado(True)
+
+    def alternar_negrito(e=None):
+        if tem_selecao:
+            novos_spans = aplicar_estilo_selecao(
+                spans,
+                selecao_ativa[0],
+                selecao_ativa[1],
+                len(conteudo),
+                font_size,
+                negrito,
+                italico,
+                sublinhado,
+                toggle_bold=True,
+            )
+            set_spans(novos_spans)
+            set_mostrar_previa_ao_vivo(True)
+            set_modificado(True)
+            return
+        set_negrito(not negrito)
+        set_modificado(True)
+
+    def alternar_italico(e=None):
+        if tem_selecao:
+            novos_spans = aplicar_estilo_selecao(
+                spans,
+                selecao_ativa[0],
+                selecao_ativa[1],
+                len(conteudo),
+                font_size,
+                negrito,
+                italico,
+                sublinhado,
+                toggle_italic=True,
+            )
+            set_spans(novos_spans)
+            set_mostrar_previa_ao_vivo(True)
+            set_modificado(True)
+            return
+        set_italico(not italico)
+        set_modificado(True)
+
+    def alternar_sublinhado(e=None):
+        if tem_selecao:
+            novos_spans = aplicar_estilo_selecao(
+                spans,
+                selecao_ativa[0],
+                selecao_ativa[1],
+                len(conteudo),
+                font_size,
+                negrito,
+                italico,
+                sublinhado,
+                toggle_underline=True,
+            )
+            set_spans(novos_spans)
+            set_mostrar_previa_ao_vivo(True)
+            set_modificado(True)
+            return
+        set_sublinhado(not sublinhado)
+        set_modificado(True)
+
+    def limpar_formatacao_selecao(e=None):
+        if not tem_selecao:
+            return
+        s, fim = selecao_ativa
+        novos = []
+        for sp in spans:
+            if sp["end"] <= s or sp["start"] >= fim:
+                novos.append(sp)
+            else:
+                if sp["start"] < s:
+                    novos.append({**sp, "end": s})
+                if sp["end"] > fim:
+                    novos.append({**sp, "start": fim})
+        set_spans(normalizar_spans(novos, len(conteudo)))
+        set_modificado(True)
+
+    def definir_alinhamento(novo_align: str):
+        set_alinhamento(novo_align)
+        set_modificado(True)
+
+    async def acao_bloco(tipo: str):
+        if tipo == "heading" and tem_selecao:
+            novos_spans = aplicar_estilo_selecao(
+                spans,
+                selecao_ativa[0],
+                selecao_ativa[1],
+                len(conteudo),
+                font_size,
+                negrito,
+                italico,
+                sublinhado,
+                explicit_size=26,
+                toggle_bold=not estilo_atual["bold"],
+            )
+            set_spans(novos_spans)
+            set_mostrar_previa_ao_vivo(True)
+            set_modificado(True)
+            return
+
+        sel_s = selecao_ativa[0] if tem_selecao else None
+        sel_e = selecao_ativa[1] if tem_selecao else None
+        novo_texto, nova_pos = aplicar_lista_ou_bloco(
+            conteudo,
+            cursor_pos_ref.current,
+            sel_s,
+            sel_e,
+            tipo,
+        )
+        novos_spans = ajustar_spans_apos_edicao(spans, conteudo, novo_texto)
+        cursor_pos_ref.current = nova_pos
+        set_conteudo(novo_texto)
+        set_spans(novos_spans)
+        set_selecao_ativa(None)
+        set_pending_selection(
+            ft.TextSelection(base_offset=nova_pos, extent_offset=nova_pos)
+        )
+        set_modificado(True)
+        if modo_leitura:
+            set_modo_leitura(False)
+        if editor_ref.current is not None:
+            await editor_ref.current.focus()
+
+    def criar_handler_bloco(tipo: str):
+        async def _handler(e):
+            await acao_bloco(tipo)
+
+        return _handler
+
+    def excluir_documento(e=None):
+        nome = nota.titulo
+        set_confirmar_exclusao(False)
+        app_state.remover_anotacao(nota.id)
+        _notificar(f"'{nome}' excluído!")
+        ft.context.page.navigate("/notes")
+
+    dialog_exclusao = (
+        ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Excluir Documento"),
+            content=ft.Text(
+                f"Tem certeza que deseja excluir o documento '{nota.titulo}'?"
+            ),
+            actions=[
+                ft.TextButton(
+                    "Cancelar",
+                    on_click=lambda e: set_confirmar_exclusao(False),
+                ),
+                ft.Button(
+                    "Excluir",
+                    bgcolor=ft.Colors.RED_700,
+                    color=ft.Colors.WHITE,
+                    on_click=excluir_documento,
+                ),
+            ],
+        )
+        if confirmar_exclusao
+        else None
+    )
+    ft.use_dialog(dialog_exclusao)
+
+    opcoes_pastas = [
+        ft.dropdown.Option(key="sem_pasta", text="Sem pasta"),
+        *[ft.dropdown.Option(key=str(p.id), text=p.nome) for p in vm.pastas],
+    ]
+    valor_pasta_atual = str(nota.pasta_id) if nota.pasta_id is not None else "sem_pasta"
+
+    estilo_texto_base = ft.TextStyle(
+        size=font_size,
+        weight=ft.FontWeight.BOLD if negrito else ft.FontWeight.NORMAL,
+        italic=italico,
+        decoration=ft.TextDecoration.UNDERLINE
+        if sublinhado
+        else ft.TextDecoration.NONE,
+        color=ft.Colors.WHITE,
+        height=1.45,
+    )
+
+    alinhamento_flet = _converter_text_align(alinhamento)
+    text_spans_ricos = construir_text_spans(
+        conteudo,
+        spans,
+        base_size=font_size,
+        base_bold=negrito,
+        base_italic=italico,
+        base_underline=sublinhado,
+    )
+
+    texto_limpo = (conteudo or "").strip()
+    qtd_palavras = len(texto_limpo.split()) if texto_limpo else 0
+    qtd_caracteres = len(conteudo or "")
+    qtd_linhas = len((conteudo or "").splitlines()) or (1 if texto_limpo else 0)
+
+    banner_selecao: list[ft.Control] = []
+    if tem_selecao and not modo_leitura:
+        trecho_sel = conteudo[selecao_ativa[0] : selecao_ativa[1]].replace("\n", " ")
+        if len(trecho_sel) > 24:
+            trecho_sel = f"{trecho_sel[:24]}…"
+        banner_selecao.append(
+            ft.Container(
+                bgcolor=ft.Colors.BLUE_900,
+                border=ft.Border.all(1, ft.Colors.BLUE_400),
+                border_radius=8,
+                padding=ft.Padding.symmetric(horizontal=10, vertical=5),
+                content=ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Row(
+                            spacing=6,
+                            expand=True,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=[
+                                ft.Icon(
+                                    ft.Icons.TEXT_FIELDS_ROUNDED,
+                                    size=15,
+                                    color=ft.Colors.BLUE_200,
+                                ),
+                                ft.Text(
+                                    f'Trecho selecionado: "{trecho_sel}"',
+                                    size=12,
+                                    color=ft.Colors.WHITE,
+                                    max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                    expand=True,
+                                ),
+                            ],
+                        ),
+                        ft.Row(
+                            tight=True,
+                            spacing=2,
+                            controls=[
+                                ft.IconButton(
+                                    icon=ft.Icons.FORMAT_CLEAR,
+                                    icon_size=16,
+                                    tooltip="Limpar formatação deste trecho",
+                                    on_click=limpar_formatacao_selecao,
+                                ),
+                                ft.IconButton(
+                                    icon=ft.Icons.CLOSE,
+                                    icon_size=16,
+                                    tooltip="Voltar a formatar o texto todo",
+                                    on_click=lambda e: set_selecao_ativa(None),
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+            )
+        )
+
+    controles_area_doc: list[ft.Control] = []
+    if modo_leitura:
+        controles_area_doc.append(
+            ft.Container(
+                expand=True,
+                width=float("inf"),
+                bgcolor=ft.Colors.BLUE_GREY_900,
+                border=ft.Border.all(1, ft.Colors.WHITE_12),
+                border_radius=12,
+                padding=16,
+                content=ft.Column(
+                    expand=True,
+                    scroll=ft.ScrollMode.AUTO,
+                    controls=[
+                        ft.Text(
+                            spans=text_spans_ricos,
+                            selectable=True,
+                            text_align=alinhamento_flet,
+                        )
+                    ],
+                ),
+            )
+        )
+    else:
+        if mostrar_previa_ao_vivo:
+            controles_area_doc.append(
+                ft.Container(
+                    expand=1,
+                    width=float("inf"),
+                    bgcolor=ft.Colors.BLACK_26,
+                    border=ft.Border.all(1, ft.Colors.BLUE_700),
+                    border_radius=12,
+                    padding=12,
+                    content=ft.Column(
+                        expand=True,
+                        spacing=6,
+                        controls=[
+                            ft.Row(
+                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                controls=[
+                                    ft.Row(
+                                        spacing=5,
+                                        controls=[
+                                            ft.Icon(
+                                                ft.Icons.AUTO_AWESOME_OUTLINED,
+                                                size=13,
+                                                color=ft.Colors.BLUE_300,
+                                            ),
+                                            ft.Text(
+                                                "Prévia Formatada (ao vivo)",
+                                                size=11,
+                                                weight=ft.FontWeight.BOLD,
+                                                color=ft.Colors.BLUE_300,
+                                            ),
+                                        ],
+                                    ),
+                                    ft.Container(
+                                        ink=True,
+                                        on_click=lambda e: set_mostrar_previa_ao_vivo(
+                                            False
+                                        ),
+                                        padding=ft.Padding.symmetric(
+                                            horizontal=6, vertical=2
+                                        ),
+                                        content=ft.Text(
+                                            "Ocultar",
+                                            size=11,
+                                            color=ft.Colors.WHITE_54,
+                                        ),
+                                    ),
+                                ],
+                            ),
+                            ft.Column(
+                                expand=True,
+                                scroll=ft.ScrollMode.AUTO,
+                                controls=[
+                                    ft.Text(
+                                        spans=text_spans_ricos,
+                                        selectable=True,
+                                        text_align=alinhamento_flet,
+                                    )
+                                ],
+                            ),
+                        ],
+                    ),
+                )
+            )
+
+        controles_area_doc.append(
+            ft.Container(
+                expand=2 if mostrar_previa_ao_vivo else True,
+                width=float("inf"),
+                bgcolor=ft.Colors.BLUE_GREY_900,
+                border=ft.Border.all(1, ft.Colors.WHITE_12),
+                border_radius=12,
+                padding=ft.Padding.symmetric(horizontal=14, vertical=8),
+                content=ft.TextField(
+                    ref=editor_ref,
+                    value=conteudo,
+                    selection=pending_selection,
+                    hint_text="Comece a digitar seu documento aqui...",
+                    multiline=True,
+                    min_lines=10 if mostrar_previa_ao_vivo else 14,
+                    expand=True,
+                    border=ft.NoInputBorder(),
+                    text_align=alinhamento_flet,
+                    text_style=estilo_texto_base,
+                    on_change=ao_alterar_conteudo,
+                    on_selection_change=ao_mudar_selecao,
+                ),
+            )
+        )
+
+    return ft.View(
+        route=f"/notes/doc/{nota.id}",
+        appbar=ft.AppBar(
+            leading=ft.IconButton(
+                icon=ft.Icons.ARROW_BACK,
+                tooltip="Salvar e voltar para Anotações",
+                on_click=voltar,
+            ),
+            automatically_imply_leading=False,
+            title=ft.Text("Documento"),
+            bgcolor=ft.Colors.SURFACE_BRIGHT,
+            actions=[
+                ft.IconButton(
+                    icon=ft.Icons.VISIBILITY_OUTLINED
+                    if not modo_leitura
+                    else ft.Icons.EDIT_NOTE_ROUNDED,
+                    tooltip="Alternar Modo Leitura / Edição",
+                    on_click=lambda e: set_modo_leitura(not modo_leitura),
+                ),
+                ft.IconButton(
+                    icon=ft.Icons.SAVE_OUTLINED,
+                    tooltip="Salvar documento",
+                    icon_color=ft.Colors.AMBER_300 if modificado else ft.Colors.WHITE,
+                    on_click=lambda e: aplicar_salvamento(silencioso=False),
+                ),
+                ft.IconButton(
+                    icon=ft.Icons.DELETE_OUTLINE,
+                    icon_color=ft.Colors.RED_300,
+                    tooltip="Excluir documento",
+                    on_click=lambda e: set_confirmar_exclusao(True),
+                ),
+            ],
+        ),
+        controls=[
+            ft.SafeArea(
+                expand=True,
+                content=ft.Container(
+                    padding=14,
+                    expand=True,
+                    content=ft.Column(
+                        expand=True,
+                        spacing=10,
+                        controls=[
+                            ft.Row(
+                                spacing=8,
+                                controls=[
+                                    ft.TextField(
+                                        expand=2,
+                                        label="Título do Documento",
+                                        value=titulo,
+                                        dense=True,
+                                        text_style=ft.TextStyle(
+                                            size=16,
+                                            weight=ft.FontWeight.BOLD,
+                                        ),
+                                        on_change=lambda e: (
+                                            set_titulo(e.control.value),
+                                            set_modificado(True),
+                                        ),
+                                    ),
+                                    ft.Dropdown(
+                                        expand=1,
+                                        label="Pasta",
+                                        value=valor_pasta_atual,
+                                        options=opcoes_pastas,
+                                        dense=True,
+                                        on_select=mudar_pasta,
+                                    ),
+                                ],
+                            ),
+                            # Barra de ferramentas estilo Word
+                            ft.Container(
+                                bgcolor=ft.Colors.SURFACE_BRIGHT,
+                                border_radius=10,
+                                padding=8,
+                                content=ft.Column(
+                                    spacing=6,
+                                    controls=[
+                                        ft.Row(
+                                            scroll=ft.ScrollMode.AUTO,
+                                            spacing=6,
+                                            controls=[
+                                                BotaoToolbar(
+                                                    texto="A-",
+                                                    tooltip="Diminuir fonte (seleção ou documento)",
+                                                    on_click=lambda e: alterar_tamanho_fonte(-1),
+                                                ),
+                                                ft.Container(
+                                                    padding=ft.Padding.symmetric(
+                                                        horizontal=6, vertical=6
+                                                    ),
+                                                    alignment=ft.Alignment.CENTER,
+                                                    content=ft.Text(
+                                                        f"{estilo_atual['size']}pt",
+                                                        size=12,
+                                                        weight=ft.FontWeight.BOLD
+                                                        if tem_selecao
+                                                        else ft.FontWeight.NORMAL,
+                                                        color=ft.Colors.BLUE_200
+                                                        if tem_selecao
+                                                        else ft.Colors.WHITE_70,
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    texto="A+",
+                                                    tooltip="Aumentar fonte (seleção ou documento)",
+                                                    on_click=lambda e: alterar_tamanho_fonte(1),
+                                                ),
+                                                BotaoToolbar(
+                                                    icone=ft.Icons.FORMAT_BOLD,
+                                                    ativo=estilo_atual["bold"],
+                                                    tooltip="Negrito (seleção ou documento)",
+                                                    on_click=alternar_negrito,
+                                                ),
+                                                BotaoToolbar(
+                                                    icone=ft.Icons.FORMAT_ITALIC,
+                                                    ativo=estilo_atual["italic"],
+                                                    tooltip="Itálico (seleção ou documento)",
+                                                    on_click=alternar_italico,
+                                                ),
+                                                BotaoToolbar(
+                                                    icone=ft.Icons.FORMAT_UNDERLINED,
+                                                    ativo=estilo_atual["underline"],
+                                                    tooltip="Sublinhado (seleção ou documento)",
+                                                    on_click=alternar_sublinhado,
+                                                ),
+                                                BotaoToolbar(
+                                                    icone=ft.Icons.FORMAT_ALIGN_LEFT,
+                                                    ativo=alinhamento == "left",
+                                                    tooltip="Alinhar à esquerda",
+                                                    on_click=lambda e: definir_alinhamento(
+                                                        "left"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    icone=ft.Icons.FORMAT_ALIGN_CENTER,
+                                                    ativo=alinhamento == "center",
+                                                    tooltip="Centralizar",
+                                                    on_click=lambda e: definir_alinhamento(
+                                                        "center"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    icone=ft.Icons.FORMAT_ALIGN_RIGHT,
+                                                    ativo=alinhamento == "right",
+                                                    tooltip="Alinhar à direita",
+                                                    on_click=lambda e: definir_alinhamento(
+                                                        "right"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    icone=ft.Icons.FORMAT_ALIGN_JUSTIFY,
+                                                    ativo=alinhamento == "justify",
+                                                    tooltip="Justificar texto",
+                                                    on_click=lambda e: definir_alinhamento(
+                                                        "justify"
+                                                    ),
+                                                ),
+                                            ],
+                                        ),
+                                        ft.Row(
+                                            scroll=ft.ScrollMode.AUTO,
+                                            spacing=6,
+                                            controls=[
+                                                BotaoToolbar(
+                                                    texto="H1 Título",
+                                                    tooltip="Título na seleção ou linha atual",
+                                                    on_click=criar_handler_bloco(
+                                                        "heading"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    texto="• Lista",
+                                                    tooltip="Lista com marcadores (continua no Enter)",
+                                                    on_click=criar_handler_bloco(
+                                                        "bullet"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    texto="1. Lista",
+                                                    tooltip="Lista numerada (continua no Enter)",
+                                                    on_click=criar_handler_bloco(
+                                                        "numbered"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    texto="❝ Citação",
+                                                    tooltip="Destaque / citação",
+                                                    on_click=criar_handler_bloco(
+                                                        "quote"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    texto="― Divisor",
+                                                    tooltip="Inserir linha divisória",
+                                                    on_click=criar_handler_bloco(
+                                                        "divider"
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    texto="Prévia",
+                                                    ativo=mostrar_previa_ao_vivo
+                                                    and not modo_leitura,
+                                                    tooltip="Mostrar/ocultar prévia formatada ao vivo",
+                                                    on_click=lambda e: (
+                                                        set_modo_leitura(False),
+                                                        set_mostrar_previa_ao_vivo(
+                                                            not mostrar_previa_ao_vivo
+                                                        ),
+                                                    ),
+                                                ),
+                                                BotaoToolbar(
+                                                    texto="Leitura"
+                                                    if not modo_leitura
+                                                    else "Editar",
+                                                    ativo=modo_leitura,
+                                                    tooltip="Alternar visualização em tela cheia",
+                                                    on_click=lambda e: set_modo_leitura(
+                                                        not modo_leitura
+                                                    ),
+                                                ),
+                                            ],
+                                        ),
+                                    ],
+                                ),
+                            ),
+                            *banner_selecao,
+                            *controles_area_doc,
+                            # Barra de status estilo Word
+                            ft.Row(
+                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                                controls=[
+                                    ft.Text(
+                                        f"{qtd_palavras} palavras • {qtd_caracteres} caract. • {qtd_linhas} linhas",
+                                        size=11,
+                                        color=ft.Colors.WHITE_54,
+                                    ),
+                                    ft.Row(
+                                        spacing=4,
+                                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                                        controls=[
+                                            ft.Icon(
+                                                ft.Icons.PENDING_OUTLINED
+                                                if modificado
+                                                else ft.Icons.CHECK_CIRCLE_OUTLINE,
+                                                size=13,
+                                                color=ft.Colors.AMBER_300
+                                                if modificado
+                                                else ft.Colors.GREEN_400,
+                                            ),
+                                            ft.Text(
+                                                "Não salvo" if modificado else "Salvo",
+                                                size=11,
+                                                color=ft.Colors.AMBER_300
+                                                if modificado
+                                                else ft.Colors.GREEN_400,
+                                            ),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ),
+            )
+        ],
+    )

@@ -29,7 +29,7 @@ def StatsView():
                         ft.Row(
                             controls=[
                                 ft.Text(categoria, weight=ft.FontWeight.BOLD),
-                                ft.Text(f"R$ {valor:.2f} ({porcentagem * 100:.0f}%)", color=ft.Colors.WHITE70)
+                                ft.Text(f"R$ {valor:.2f} ({porcentagem * 100:.0f}%)", color=ft.Colors.WHITE_70)
                             ],
                             alignment=ft.MainAxisAlignment.SPACE_BETWEEN
                         ),
@@ -59,16 +59,26 @@ def StatsView():
         )
 
     if not controles_top5:
-        controles_top5.append(ft.Text("Nenhum gasto registrado.", color=ft.Colors.WHITE54))
+        controles_top5.append(ft.Text("Nenhum gasto registrado.", color=ft.Colors.WHITE_54))
 
     def handle_swipe(e):
         if e.primary_velocity > 300:
-            ft.context.page.navigate("/home")
+            ft.context.page.navigate("/expenses")
         elif e.primary_velocity < -300:
             ft.context.page.navigate("/settings")
 
     return ft.View(
         route="/stats",
+        appbar=ft.AppBar(
+            leading=ft.IconButton(
+                icon=ft.Icons.GRID_VIEW_ROUNDED,
+                tooltip="Voltar ao Hub Principal",
+                on_click=lambda e: ft.context.page.navigate("/"),
+            ),
+            automatically_imply_leading=False,
+            title=ft.Text("Estatísticas"),
+            bgcolor=ft.Colors.SURFACE_BRIGHT,
+        ),
         navigation_bar=CustomNavigationBar(),
         controls=[
             ft.GestureDetector(

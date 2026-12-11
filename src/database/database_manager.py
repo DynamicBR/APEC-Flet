@@ -1,10 +1,13 @@
+import datetime
 import os
 from peewee import SqliteDatabase
-from pendulum.mixins import default
 
 from models import db
 from models.gasto import Gasto
 from models.configuracao import Configuracao
+from models.pasta import Pasta
+from models.anotacao import Anotacao
+from models.item_tarefa import ItemTarefa
 
 
 class DatabaseManager:
@@ -24,25 +27,37 @@ class DatabaseManager:
 
     def init_db(self):
         """Configurar banco SQLite, conectando ao Proxy e criando tabelas"""
-        # Cria o arquivo gastos.db na raiz do projeto
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        db_path = os.path.join(base_dir, 'gasto.db')
+        db_path = os.path.join(base_dir, "gasto.db")
 
-        self.sqlite_db = SqliteDatabase(db_path)
+        self.sqlite_db = SqliteDatabase(db_path, pragmas={"foreign_keys": 1})
 
         db.initialize(self.sqlite_db)
 
-        self.sqlite_db.connect()
+        self.sqlite_db.connect(reuse_if_open=True)
         self.criar_tabelas()
 
     def criar_tabelas(self):
-        """Cria as tabelas no banco de dados baseados nos modelos"""
-        self.sqlite_db.create_tables([Gasto, Configuracao])
+        """Cria as tabelas no banco de dados baseadas nos modelos e aplica migrações seguras"""
+        self.sqlite_db.create_tables([Gasto, Configuracao, Pasta, Anotacao, ItemTarefa])
+        self._migrar_esquema()
+
+    def _migrar_esquema(self):
+        """Adiciona colunas novas em bancos SQLite já existentes sem perder dados"""
+        cursor = self.sqlite_db.execute_sql("PRAGMA table_info(anotacao)")
+        colunas_anotacao = {row[1] for row in cursor.fetchall()}
+        if colunas_anotacao and "doc_spans" not in colunas_anotacao:
+            self.sqlite_db.execute_sql(
+                "ALTER TABLE anotacao ADD COLUMN doc_spans TEXT NOT NULL DEFAULT '[]'"
+            )
+
+    # ========================
+    # Gastos e Configurações
+    # ========================
 
     def listar_gastos(self):
         """Retorna todos os gastos ordenados do mais recente para o mais antigo"""
-        # Peewee traduz para: SELECT * FROM gasto ORDDEY BY data DESC;
-        return list(Gasto.select().order_by(Gasto.data.desc()))
+        return list(Gasto.select().order_by(Gasto.data.desc(), Gasto.id.desc()))
 
     def inserir_gasto(self, gasto: Gasto):
         """Salva a instância de um gasto no banco de dados"""
@@ -54,10 +69,154 @@ class DatabaseManager:
 
     def obter_configuracao(self):
         """Retorna a configuração do usuário ou cria um padrão se não existir"""
-        config, created = Configuracao.get_or_create(id=1,
-                                                     defaults={'salario': 0.0, 'frequencia': 1, 'periodo': 'Mensal'})
+        config, _ = Configuracao.get_or_create(
+            id=1,
+            defaults={"salario": 0.0, "frequencia": 1, "periodo": "Mensal"},
+        )
         return config
 
     def salvar_configuracao(self, config: Configuracao):
         """Atualiza a configuração salva"""
         config.save()
+
+    # ========================
+    # Pastas de Anotações
+    # ========================
+
+    def listar_pastas(self) -> list[Pasta]:
+        """Retorna todas as pastas ordenadas por nome"""
+        return list(Pasta.select().order_by(Pasta.nome.asc(), Pasta.id.asc()))
+
+    def criar_pasta(self, nome: str, cor: str = "BLUE_400") -> Pasta:
+        """Cria e retorna uma nova pasta"""
+        return Pasta.create(nome=nome.strip(), cor=cor)
+
+    def atualizar_pasta(self, id_pasta: int, nome: str, cor: str | None = None):
+        """Renomeia e/ou altera a cor de uma pasta"""
+        pasta = Pasta.get_or_none(Pasta.id == id_pasta)
+        if pasta is not None:
+            pasta.nome = nome.strip()
+            if cor is not None:
+                pasta.cor = cor
+            pasta.save()
+
+    def excluir_pasta(self, id_pasta: int):
+        """Remove a pasta mantendo suas anotações como 'Sem pasta'"""
+        Anotacao.update(pasta=None).where(Anotacao.pasta == id_pasta).execute()
+        Pasta.delete_by_id(id_pasta)
+
+    # ========================
+    # Anotações (Tarefas e Documentos)
+    # ========================
+
+    def listar_anotacoes(self) -> list[Anotacao]:
+        """Retorna todas as anotações ordenadas da mais recente atualizada para a mais antiga"""
+        return list(
+            Anotacao.select().order_by(Anotacao.atualizado_em.desc(), Anotacao.id.desc())
+        )
+
+    def obter_anotacao(self, id_anotacao: int) -> Anotacao | None:
+        """Busca uma anotação pelo ID"""
+        return Anotacao.get_or_none(Anotacao.id == id_anotacao)
+
+    def criar_anotacao(
+        self,
+        titulo: str,
+        tipo: str,
+        pasta_id: int | None = None,
+        conteudo: str = "",
+    ) -> Anotacao:
+        """Cria uma nova anotação ('tarefa' ou 'documento')"""
+        agora = datetime.datetime.now()
+        return Anotacao.create(
+            titulo=titulo.strip(),
+            tipo=tipo,
+            conteudo=conteudo,
+            pasta=pasta_id,
+            criado_em=agora,
+            atualizado_em=agora,
+        )
+
+    def salvar_anotacao(self, anotacao: Anotacao):
+        """Atualiza uma anotação existente e renova o timestamp"""
+        anotacao.atualizado_em = datetime.datetime.now()
+        anotacao.save()
+
+    def mover_anotacao_pasta(self, id_anotacao: int, pasta_id: int | None):
+        """Move uma anotação para outra pasta (ou None para 'Sem pasta')"""
+        Anotacao.update(
+            pasta=pasta_id,
+            atualizado_em=datetime.datetime.now(),
+        ).where(Anotacao.id == id_anotacao).execute()
+
+    def excluir_anotacao(self, id_anotacao: int):
+        """Exclui uma anotação e todos os itens de tarefa vinculados"""
+        ItemTarefa.delete().where(ItemTarefa.anotacao == id_anotacao).execute()
+        Anotacao.delete_by_id(id_anotacao)
+
+    # ========================
+    # Itens de Tarefa (Checklist / To-Do)
+    # ========================
+
+    def listar_todos_itens_tarefa(self) -> list[ItemTarefa]:
+        """Retorna todos os itens de tarefas ordenados"""
+        return list(
+            ItemTarefa.select().order_by(ItemTarefa.ordem.asc(), ItemTarefa.id.asc())
+        )
+
+    def listar_itens_tarefa(self, id_anotacao: int) -> list[ItemTarefa]:
+        """Retorna os itens de uma anotação específica"""
+        return list(
+            ItemTarefa.select()
+            .where(ItemTarefa.anotacao == id_anotacao)
+            .order_by(ItemTarefa.ordem.asc(), ItemTarefa.id.asc())
+        )
+
+    def _tocar_anotacao(self, id_anotacao: int):
+        Anotacao.update(atualizado_em=datetime.datetime.now()).where(
+            Anotacao.id == id_anotacao
+        ).execute()
+
+    def adicionar_item_tarefa(self, id_anotacao: int, texto: str) -> ItemTarefa:
+        """Adiciona um novo item à lista de tarefas da anotação"""
+        existentes = self.listar_itens_tarefa(id_anotacao)
+        proxima_ordem = (max((i.ordem for i in existentes), default=-1)) + 1
+        item = ItemTarefa.create(
+            anotacao=id_anotacao,
+            texto=texto.strip(),
+            concluida=False,
+            ordem=proxima_ordem,
+        )
+        self._tocar_anotacao(id_anotacao)
+        return item
+
+    def alternar_item_tarefa(self, id_item: int, concluida: bool | None = None):
+        """Marca ou desmarca o bloco de confirmação de término de uma tarefa"""
+        item = ItemTarefa.get_or_none(ItemTarefa.id == id_item)
+        if item is not None:
+            item.concluida = (not item.concluida) if concluida is None else bool(concluida)
+            item.save()
+            self._tocar_anotacao(item.anotacao_id)
+
+    def editar_item_tarefa(self, id_item: int, novo_texto: str):
+        """Atualiza o texto de um item de tarefa"""
+        item = ItemTarefa.get_or_none(ItemTarefa.id == id_item)
+        if item is not None:
+            item.texto = novo_texto.strip()
+            item.save()
+            self._tocar_anotacao(item.anotacao_id)
+
+    def excluir_item_tarefa(self, id_item: int):
+        """Exclui um item de tarefa"""
+        item = ItemTarefa.get_or_none(ItemTarefa.id == id_item)
+        if item is not None:
+            anotacao_id = item.anotacao_id
+            ItemTarefa.delete_by_id(id_item)
+            self._tocar_anotacao(anotacao_id)
+
+    def limpar_itens_concluidos(self, id_anotacao: int):
+        """Remove todos os itens já concluídos de uma anotação de tarefas"""
+        ItemTarefa.delete().where(
+            (ItemTarefa.anotacao == id_anotacao) & (ItemTarefa.concluida == True)
+        ).execute()
+        self._tocar_anotacao(id_anotacao)

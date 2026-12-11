@@ -9,9 +9,11 @@ authors = [
 ]
 dependencies = [
     "flet>=0.85.3",
+    "flet-fluent-ui>=0.0.1",
+    "flet-notifications>=1.1.4",
+    "flet-shadcn-ui>=1.1.4",
     "peewee>=4.1.0",
     "pendulum>=3.2.0",
-
 ]
 
 [dependency-groups]

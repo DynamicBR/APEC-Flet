@@ -62,14 +62,24 @@ def HomeView():
     if not lista_gastos_controles:
         lista_gastos_controles.append(
             ft.Container(
-                content=ft.Text("Nenhum gasto registrado ainda.", color=ft.Colors.WHITE54, italic=True),
+                content=ft.Text("Nenhum gasto registrado ainda.", color=ft.Colors.WHITE_54, italic=True),
                 padding=20,
                 alignment=ft.Alignment.CENTER
             )
         )
 
     return ft.View(
-        route="/home",
+        route="/expenses",
+        appbar=ft.AppBar(
+            leading=ft.IconButton(
+                icon=ft.Icons.GRID_VIEW_ROUNDED,
+                tooltip="Voltar ao Hub Principal",
+                on_click=lambda e: ft.context.page.navigate("/"),
+            ),
+            automatically_imply_leading=False,
+            title=ft.Text("Controle de Gastos"),
+            bgcolor=ft.Colors.SURFACE_BRIGHT,
+        ),
         navigation_bar=CustomNavigationBar(),
         floating_action_button=ft.FloatingActionButton(
             icon=ft.Icons.ADD,
@@ -88,7 +98,7 @@ def HomeView():
                             controls=[
                                 ft.Container(
                                     content=ft.Column([
-                                        ft.Text("Meu Saldo", size=16, color=ft.Colors.WHITE70),
+                                        ft.Text("Meu Saldo", size=16, color=ft.Colors.WHITE_70),
                                         ft.Text(f"R$ {saldo:.2f}", size=40, weight=ft.FontWeight.BOLD),
                                     ]),
                                     padding=20,

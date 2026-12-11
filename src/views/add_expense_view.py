@@ -39,16 +39,22 @@ def AddExpenseView():
             ft.SnackBar(ft.Text("Gasto salvo com sucesso!"), open=True, bgcolor=ft.Colors.GREEN_700)
         )
         ft.context.page.update()
-        ft.context.page.navigate("/home")
+        ft.context.page.navigate("/expenses")
 
     def cancelar(e):
-        ft.context.page.navigate("/home")
+        ft.context.page.navigate("/expenses")
 
     return ft.View(
         route="/add_expense",
         appbar=ft.AppBar(
+            leading=ft.IconButton(
+                icon=ft.Icons.ARROW_BACK,
+                tooltip="Voltar",
+                on_click=cancelar,
+            ),
+            automatically_imply_leading=False,
             title=ft.Text("Adicionar Gasto"),
-            bgcolor=ft.Colors.SURFACE_BRIGHT
+            bgcolor=ft.Colors.SURFACE_BRIGHT,
         ),
         controls=[
             ft.SafeArea(

@@ -1,23 +1,38 @@
 import flet as ft
+from views.hub_view import HubView
 from views.welcome_view import WelcomeView
 from views.home_view import HomeView
 from views.add_expense_view import AddExpenseView
 from views.stats_view import StatsView
 from views.settings_view import SettingsView
+from views.notes_view import NotesView
+from views.task_note_view import TaskNoteView
+from views.document_note_view import DocumentNoteView
+
 
 @ft.component
 def AppRouter():
     """
-    Mapeia automaticamente os componentes para as URLs.
+    Mapeia automaticamente os componentes para as URLs do APEC:
+    - Hub Principal (escolha entre Gastos e Anotações)
+    - Seção de Gastos (/expenses, /add_expense, /stats, /settings)
+    - Seção de Anotações & Tarefas (/notes, /notes/task/:note_id, /notes/doc/:note_id)
     """
     return ft.Router(
         routes=[
-            ft.Route(index=True, component=WelcomeView),
+            ft.Route(index=True, component=HubView),
+            ft.Route(path="hub", component=HubView),
+            ft.Route(path="home", component=HubView),
             ft.Route(path="welcome", component=WelcomeView),
-            ft.Route(path="home", component=HomeView),
+            # Módulo de Controle de Gastos
+            ft.Route(path="expenses", component=HomeView),
             ft.Route(path="add_expense", component=AddExpenseView),
             ft.Route(path="stats", component=StatsView),
-            ft.Route(path="settings", component=SettingsView)
+            ft.Route(path="settings", component=SettingsView),
+            # Módulo de Anotações & Tarefas
+            ft.Route(path="notes", component=NotesView),
+            ft.Route(path="notes/task/:note_id", component=TaskNoteView),
+            ft.Route(path="notes/doc/:note_id", component=DocumentNoteView),
         ],
-        manage_views=True  # Permite animações e botão de voltar no celular
+        manage_views=True,
     )
