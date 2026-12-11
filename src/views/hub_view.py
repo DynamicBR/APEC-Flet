@@ -1,5 +1,6 @@
 import flet as ft
 from state.app_state import AppState
+from viewmodels.agenda_viewmodel import AgendaViewModel
 from viewmodels.home_viewmodel import HomeViewModel
 from viewmodels.notas_viewmodel import NotasViewModel
 
@@ -93,6 +94,7 @@ def HubView():
     app_state = AppState()
     gastos_vm = HomeViewModel()
     notas_vm = NotasViewModel()
+    agenda_vm = AgendaViewModel()
 
     _, set_atualizar = ft.use_state(False)
 
@@ -112,6 +114,9 @@ def HubView():
     qtd_pastas = len(notas_vm.pastas)
     qtd_notas = len(notas_vm.anotacoes)
     qtd_pendentes = notas_vm.total_tarefas_pendentes
+
+    qtd_lembretes_ativos = agenda_vm.total_ativos
+    qtd_lembretes_hoje = agenda_vm.pendentes_hoje
 
     return ft.View(
         route="/",
@@ -210,6 +215,27 @@ def HubView():
                                     ),
                                 ],
                                 on_click=lambda e: ft.context.page.navigate("/notes"),
+                            ),
+                            ModuloCard(
+                                titulo="Agenda & Lembretes",
+                                descricao="Visualize o calendário completo, toque em uma data e agende lembretes com notificações.",
+                                icone=ft.Icons.CALENDAR_MONTH_ROUNDED,
+                                cor_destaque=ft.Colors.TEAL_200,
+                                cor_fundo_icone=ft.Colors.TEAL_900,
+                                resumo_chips=[
+                                    _badge_resumo(
+                                        f"{qtd_lembretes_ativos} agendado(s)",
+                                        icone=ft.Icons.EVENT_AVAILABLE_OUTLINED,
+                                    ),
+                                    _badge_resumo(
+                                        f"{qtd_lembretes_hoje} para hoje",
+                                        cor_texto=ft.Colors.AMBER_300
+                                        if qtd_lembretes_hoje > 0
+                                        else ft.Colors.TEAL_200,
+                                        icone=ft.Icons.NOTIFICATIONS_ACTIVE_OUTLINED,
+                                    ),
+                                ],
+                                on_click=lambda e: ft.context.page.navigate("/agenda"),
                             ),
                         ],
                     ),

@@ -8,6 +8,7 @@ from models.configuracao import Configuracao
 from models.pasta import Pasta
 from models.anotacao import Anotacao
 from models.item_tarefa import ItemTarefa
+from models.lembrete import Lembrete
 
 
 class DatabaseManager:
@@ -39,7 +40,9 @@ class DatabaseManager:
 
     def criar_tabelas(self):
         """Cria as tabelas no banco de dados baseadas nos modelos e aplica migrações seguras"""
-        self.sqlite_db.create_tables([Gasto, Configuracao, Pasta, Anotacao, ItemTarefa])
+        self.sqlite_db.create_tables(
+            [Gasto, Configuracao, Pasta, Anotacao, ItemTarefa, Lembrete]
+        )
         self._migrar_esquema()
 
     def _migrar_esquema(self):
@@ -220,3 +223,86 @@ class DatabaseManager:
             (ItemTarefa.anotacao == id_anotacao) & (ItemTarefa.concluida == True)
         ).execute()
         self._tocar_anotacao(id_anotacao)
+
+    # ========================
+    # Agenda e Lembretes
+    # ========================
+
+    def listar_lembretes(self) -> list[Lembrete]:
+        """Retorna todos os lembretes ordenados por data e horário"""
+        return list(
+            Lembrete.select().order_by(
+                Lembrete.data_evento.asc(),
+                Lembrete.hora_evento.asc(),
+                Lembrete.id.asc(),
+            )
+        )
+
+    def obter_lembrete(self, id_lembrete: int) -> Lembrete | None:
+        return Lembrete.get_or_none(Lembrete.id == id_lembrete)
+
+    def criar_lembrete(
+        self,
+        titulo: str,
+        data_evento: datetime.date,
+        hora_evento: str,
+        antecedencia_minutos: int = 15,
+        descricao: str = "",
+    ) -> Lembrete:
+        agora = datetime.datetime.now()
+        temp = Lembrete(
+            titulo=titulo.strip(),
+            descricao=descricao.strip(),
+            data_evento=data_evento,
+            hora_evento=hora_evento,
+            antecedencia_minutos=antecedencia_minutos,
+        )
+        dt_ev = temp.datetime_evento
+        dt_av = temp.datetime_aviso_antecipado
+
+        notif_exata = dt_ev <= agora
+        notif_antec = (dt_av is None) or (dt_av <= agora)
+
+        return Lembrete.create(
+            titulo=titulo.strip(),
+            descricao=descricao.strip(),
+            data_evento=data_evento,
+            hora_evento=hora_evento,
+            antecedencia_minutos=antecedencia_minutos,
+            notificado_antecedencia=notif_antec,
+            notificado_hora_exata=notif_exata,
+            concluido=False,
+            criado_em=agora,
+        )
+
+    def salvar_lembrete(self, lembrete: Lembrete, recalcular_notificacoes: bool = True):
+        if recalcular_notificacoes:
+            agora = datetime.datetime.now()
+            dt_ev = lembrete.datetime_evento
+            dt_av = lembrete.datetime_aviso_antecipado
+            lembrete.notificado_hora_exata = dt_ev <= agora
+            lembrete.notificado_antecedencia = (dt_av is None) or (dt_av <= agora)
+        lembrete.save()
+
+    def alternar_conclusao_lembrete(
+        self, id_lembrete: int, concluido: bool | None = None
+    ):
+        lembrete = Lembrete.get_or_none(Lembrete.id == id_lembrete)
+        if lembrete is not None:
+            lembrete.concluido = (
+                (not lembrete.concluido) if concluido is None else bool(concluido)
+            )
+            lembrete.save()
+
+    def marcar_lembrete_notificado(self, id_lembrete: int, tipo: str):
+        if tipo == "antecedencia":
+            Lembrete.update(notificado_antecedencia=True).where(
+                Lembrete.id == id_lembrete
+            ).execute()
+        elif tipo == "exato":
+            Lembrete.update(notificado_hora_exata=True).where(
+                Lembrete.id == id_lembrete
+            ).execute()
+
+    def excluir_lembrete(self, id_lembrete: int):
+        Lembrete.delete_by_id(id_lembrete)

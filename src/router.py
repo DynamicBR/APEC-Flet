@@ -8,6 +8,7 @@ from views.settings_view import SettingsView
 from views.notes_view import NotesView
 from views.task_note_view import TaskNoteView
 from views.document_note_view import DocumentNoteView
+from views.agenda_view import AgendaView
 
 
 @ft.component
@@ -33,6 +34,8 @@ def AppRouter():
             ft.Route(path="notes", component=NotesView),
             ft.Route(path="notes/task/:note_id", component=TaskNoteView),
             ft.Route(path="notes/doc/:note_id", component=DocumentNoteView),
+            # Módulo de Agenda & Lembretes
+            ft.Route(path="agenda", component=AgendaView),
         ],
         manage_views=True,
     )

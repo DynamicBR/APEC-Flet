@@ -5,6 +5,7 @@ from models.configuracao import Configuracao
 from models.pasta import Pasta
 from models.anotacao import Anotacao
 from models.item_tarefa import ItemTarefa
+from models.lembrete import Lembrete
 
 
 class AppState:
@@ -27,11 +28,13 @@ class AppState:
             self.pastas: list[Pasta] = []
             self.anotacoes: list[Anotacao] = []
             self.itens_por_anotacao: dict[int, list[ItemTarefa]] = {}
+            self.lembretes: list[Lembrete] = []
 
             # Filtro de pasta selecionado na seção de anotações ("todas", "sem_pasta", ou int id da pasta)
             self.pasta_filtro_ativa: str | int = "todas"
 
             self._listeners = []
+            self._agenda_sync_callback = None
             self._inicializado = True
 
     def add_listener(self, listener_callback):
@@ -56,6 +59,7 @@ class AppState:
 
         self.pastas = self.db_manager.listar_pastas()
         self.anotacoes = self.db_manager.listar_anotacoes()
+        self.lembretes = self.db_manager.listar_lembretes()
 
         agrupados: dict[int, list[ItemTarefa]] = defaultdict(list)
         for item in self.db_manager.listar_todos_itens_tarefa():
@@ -167,3 +171,60 @@ class AppState:
     def limpar_itens_concluidos(self, id_anotacao: int):
         self.db_manager.limpar_itens_concluidos(id_anotacao)
         self.fetch_dados()
+
+    # ========================
+    # Agenda e Lembretes
+    # ========================
+
+    def registrar_sync_agenda(self, callback):
+        self._agenda_sync_callback = callback
+
+    def _disparar_sync_agenda(self):
+        if self._agenda_sync_callback is not None:
+            self._agenda_sync_callback()
+
+    def criar_lembrete(
+        self,
+        titulo: str,
+        data_evento,
+        hora_evento: str,
+        antecedencia_minutos: int = 15,
+        descricao: str = "",
+    ) -> Lembrete:
+        lembrete = self.db_manager.criar_lembrete(
+            titulo=titulo,
+            data_evento=data_evento,
+            hora_evento=hora_evento,
+            antecedencia_minutos=antecedencia_minutos,
+            descricao=descricao,
+        )
+        self.fetch_dados()
+        self._disparar_sync_agenda()
+        return lembrete
+
+    def salvar_lembrete(
+        self, lembrete: Lembrete, recalcular_notificacoes: bool = True
+    ):
+        self.db_manager.salvar_lembrete(
+            lembrete, recalcular_notificacoes=recalcular_notificacoes
+        )
+        self.fetch_dados()
+        self._disparar_sync_agenda()
+
+    def alternar_conclusao_lembrete(
+        self, id_lembrete: int, concluido: bool | None = None
+    ):
+        self.db_manager.alternar_conclusao_lembrete(
+            id_lembrete=id_lembrete, concluido=concluido
+        )
+        self.fetch_dados()
+        self._disparar_sync_agenda()
+
+    def marcar_lembrete_notificado(self, id_lembrete: int, tipo: str):
+        self.db_manager.marcar_lembrete_notificado(id_lembrete=id_lembrete, tipo=tipo)
+        self.fetch_dados()
+
+    def remover_lembrete(self, id_lembrete: int):
+        self.db_manager.excluir_lembrete(id_lembrete)
+        self.fetch_dados()
+        self._disparar_sync_agenda()
