@@ -511,6 +511,9 @@ def construir_text_spans(
     base_bold: bool,
     base_italic: bool,
     base_underline: bool,
+    text_color: str = "#F4F1EA",
+    quote_color: str = "#93C5FD",
+    muted_color: str = "#8A8F9C",
 ) -> list[ft.TextSpan]:
     """
     Constrói uma lista de ft.TextSpan preservando a formatação exata por trecho
@@ -524,7 +527,7 @@ def construir_text_spans(
                 style=ft.TextStyle(
                     size=base_size,
                     italic=True,
-                    color=ft.Colors.WHITE_54,
+                    color=muted_color,
                 ),
             )
         ]
@@ -547,7 +550,7 @@ def construir_text_spans(
             resultado.append(
                 ft.TextSpan(
                     f"────────────────────────{quebra}",
-                    style=ft.TextStyle(size=base_size, color=ft.Colors.WHITE_24),
+                    style=ft.TextStyle(size=base_size, color=muted_color),
                 )
             )
             continue
@@ -557,7 +560,7 @@ def construir_text_spans(
         line_size_default = base_size
         line_bold_default = base_bold
         line_italic_default = base_italic
-        line_color = ft.Colors.WHITE
+        line_color = text_color
 
         if sem_quebra.startswith("# "):
             pular = 2
@@ -566,14 +569,14 @@ def construir_text_spans(
         elif sem_quebra.startswith("> "):
             pular = 2
             line_italic_default = True
-            line_color = ft.Colors.BLUE_200
+            line_color = quote_color
             resultado.append(
                 ft.TextSpan(
                     "┃ ",
                     style=ft.TextStyle(
                         size=base_size,
                         weight=ft.FontWeight.BOLD,
-                        color=ft.Colors.BLUE_400,
+                        color=quote_color,
                     ),
                 )
             )

@@ -1,4 +1,5 @@
 import flet as ft
+from views.splash_view import SplashView
 from views.hub_view import HubView
 from views.welcome_view import WelcomeView
 from views.home_view import HomeView
@@ -15,13 +16,16 @@ from views.agenda_view import AgendaView
 def AppRouter():
     """
     Mapeia automaticamente os componentes para as URLs do APEC:
-    - Hub Principal (escolha entre Gastos e Anotações)
+    - Tela Splash inicial (/, /splash) -> redireciona para o Hub Principal (/hub)
+    - Hub Principal (/hub, /home)
     - Seção de Gastos (/expenses, /add_expense, /stats, /settings)
     - Seção de Anotações & Tarefas (/notes, /notes/task/:note_id, /notes/doc/:note_id)
+    - Seção de Agenda & Lembretes (/agenda)
     """
     return ft.Router(
         routes=[
-            ft.Route(index=True, component=HubView),
+            ft.Route(index=True, component=SplashView),
+            ft.Route(path="splash", component=SplashView),
             ft.Route(path="hub", component=HubView),
             ft.Route(path="home", component=HubView),
             ft.Route(path="welcome", component=WelcomeView),

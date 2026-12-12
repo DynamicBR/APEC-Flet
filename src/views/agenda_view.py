@@ -1,9 +1,20 @@
 import datetime
 import re
 import flet as ft
+import flet_shadcn_ui as shad
 from models.lembrete import OPCOES_ANTECEDENCIA, Lembrete
 from services.notification_service import ReminderNotificationService
 from state.app_state import AppState
+from theme.design_system import (
+    PaletaTema,
+    barra_topo_brutal,
+    borda_brutal,
+    botao_icone_quadrado,
+    envolver_shad_theme,
+    fab_quadrado_brutal,
+    obter_paleta,
+    sombra_brutal,
+)
 from viewmodels.agenda_viewmodel import (
     NOMES_DIAS_SEMANA_CURTOS,
     NOMES_MESES,
@@ -15,9 +26,9 @@ from viewmodels.agenda_viewmodel import (
 _RE_HORA = re.compile(r"^(\d{1,2}):(\d{2})$")
 
 
-def _notificar(texto: str, cor=ft.Colors.GREEN_700):
+def _notificar(texto: str, cor="#1E4F2D"):
     ft.context.page.overlay.append(
-        ft.SnackBar(ft.Text(texto), open=True, bgcolor=cor)
+        ft.SnackBar(ft.Text(texto, color="#FFFFFF"), open=True, bgcolor=cor)
     )
     ft.context.page.update()
 
@@ -62,6 +73,7 @@ def descrever_avisos_programados(
 @ft.component
 def LembreteCard(
     lembrete: Lembrete,
+    pal: PaletaTema,
     on_alternar_concluido,
     on_editar,
     on_excluir,
@@ -85,12 +97,13 @@ def LembreteCard(
     )
 
     return ft.Container(
-        bgcolor=ft.Colors.BLACK_26 if concluido else ft.Colors.BLUE_GREY_900,
+        bgcolor=pal.card_alt_bg if concluido else pal.card_bg,
         border=ft.Border.all(
-            1,
-            ft.Colors.GREEN_800 if concluido else ft.Colors.WHITE_12,
+            1.8,
+            pal.green if concluido else pal.border,
         ),
-        border_radius=12,
+        shadow=sombra_brutal(pal, 2, 2),
+        border_radius=10,
         padding=12,
         content=ft.Column(
             spacing=6,
@@ -106,34 +119,33 @@ def LembreteCard(
                             controls=[
                                 ft.Checkbox(
                                     value=concluido,
-                                    active_color=ft.Colors.GREEN_400,
-                                    check_color=ft.Colors.BLACK,
+                                    active_color=pal.green,
+                                    check_color="#FFFFFF",
                                     tooltip="Marcar lembrete como concluído",
                                     on_change=lambda e: on_alternar_concluido(
                                         lembrete, e.control.value
                                     ),
                                 ),
                                 ft.Container(
-                                    bgcolor=ft.Colors.TEAL_900
+                                    bgcolor=pal.green
                                     if not concluido
-                                    else ft.Colors.BLACK_38,
-                                    border_radius=8,
+                                    else pal.slate,
+                                    border=ft.Border.all(1.4, "#141414"),
+                                    border_radius=7,
                                     padding=ft.Padding.symmetric(
-                                        horizontal=8, vertical=4
+                                        horizontal=8, vertical=3
                                     ),
                                     content=ft.Text(
                                         f"{prefixo_data}{lembrete.hora_evento}",
                                         size=12,
                                         weight=ft.FontWeight.BOLD,
-                                        color=ft.Colors.TEAL_200
-                                        if not concluido
-                                        else ft.Colors.WHITE_54,
+                                        color="#FFFFFF",
                                     ),
                                 ),
                                 ft.Text(
                                     lembrete.titulo,
                                     size=15,
-                                    weight=ft.FontWeight.BOLD,
+                                    weight=ft.FontWeight.W_800,
                                     expand=True,
                                     max_lines=2,
                                     overflow=ft.TextOverflow.ELLIPSIS,
@@ -141,29 +153,33 @@ def LembreteCard(
                                         decoration=ft.TextDecoration.LINE_THROUGH
                                         if concluido
                                         else ft.TextDecoration.NONE,
-                                        color=ft.Colors.WHITE_54
+                                        color=pal.text_muted
                                         if concluido
-                                        else ft.Colors.WHITE,
+                                        else pal.text_primary,
                                     ),
                                 ),
                             ],
                         ),
                         ft.Row(
                             tight=True,
-                            spacing=0,
+                            spacing=6,
                             controls=[
-                                ft.IconButton(
-                                    icon=ft.Icons.EDIT_OUTLINED,
-                                    icon_size=18,
-                                    icon_color=ft.Colors.WHITE_54,
+                                botao_icone_quadrado(
+                                    icone=shad.LucideIcons.PENCIL,
+                                    pal=pal,
                                     tooltip="Editar lembrete",
+                                    tamanho=30,
+                                    icon_size=14,
                                     on_click=lambda e: on_editar(lembrete),
                                 ),
-                                ft.IconButton(
-                                    icon=ft.Icons.DELETE_OUTLINE,
-                                    icon_size=18,
-                                    icon_color=ft.Colors.RED_300,
+                                botao_icone_quadrado(
+                                    icone=shad.LucideIcons.TRASH_2,
+                                    pal=pal,
+                                    bgcolor=pal.crimson,
+                                    icon_color="#FFFFFF",
                                     tooltip="Excluir lembrete",
+                                    tamanho=30,
+                                    icon_size=14,
                                     on_click=lambda e: on_excluir(lembrete),
                                 ),
                             ],
@@ -177,7 +193,7 @@ def LembreteCard(
                             content=ft.Text(
                                 lembrete.descricao,
                                 size=12,
-                                color=ft.Colors.WHITE_70,
+                                color=pal.text_secondary,
                             ),
                         )
                     ]
@@ -191,20 +207,25 @@ def LembreteCard(
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
                             ft.Icon(
-                                ft.Icons.NOTIFICATIONS_ACTIVE_OUTLINED
+                                shad.LucideIcons.BELL
                                 if not concluido
-                                else ft.Icons.CHECK_CIRCLE_OUTLINE,
+                                else shad.LucideIcons.CHECK,
                                 size=13,
-                                color=ft.Colors.AMBER_300
+                                color=pal.crimson_text_accent
                                 if not concluido
-                                else ft.Colors.GREEN_400,
+                                else (
+                                    pal.green if not pal.is_dark else "#4ADE80"
+                                ),
                             ),
                             ft.Text(
                                 "Concluído" if concluido else texto_alarme,
                                 size=11,
-                                color=ft.Colors.GREEN_400
+                                weight=ft.FontWeight.W_600,
+                                color=(
+                                    pal.green if not pal.is_dark else "#4ADE80"
+                                )
                                 if concluido
-                                else ft.Colors.WHITE_70,
+                                else pal.text_secondary,
                             ),
                         ],
                     ),
@@ -217,8 +238,7 @@ def LembreteCard(
 @ft.component
 def AgendaView():
     """
-    Tela de Agenda & Lembretes com calendário mensal interativo,
-    agendamento por data/horário e escolha de antecedência da notificação.
+    Tela de Agenda & Lembretes (/agenda) em estilo Neo-Brutalist Shadcn (White e Dark).
     """
     app_state = AppState()
     vm = AgendaViewModel()
@@ -234,12 +254,12 @@ def AgendaView():
 
     ft.use_effect(gerenciar_inscricao, [])
 
+    pal = obter_paleta()
     hoje = datetime.date.today()
     ano_visivel, set_ano_visivel = ft.use_state(hoje.year)
     mes_visivel, set_mes_visivel = ft.use_state(hoje.month)
     data_selecionada, set_data_selecionada = ft.use_state(hoje)
 
-    # Estados do modal de criar/editar/excluir lembrete
     modal, set_modal = ft.use_state(None)
     campo_titulo, set_campo_titulo = ft.use_state("")
     campo_hora, set_campo_hora = ft.use_state(_hora_padrao_sugerida())
@@ -276,7 +296,7 @@ def AgendaView():
         if servico is not None:
             await servico.enviar_notificacao_teste()
         else:
-            _notificar("Serviço de notificações ativo!")
+            _notificar("Serviço de notificações ativo!", pal.green)
 
     def abrir_modal_novo(e=None):
         set_campo_titulo("")
@@ -307,14 +327,14 @@ def AgendaView():
     def confirmar_salvar_lembrete(e=None):
         titulo_limpo = campo_titulo.strip()
         if not titulo_limpo:
-            _notificar("Digite um título para o lembrete!", ft.Colors.RED_700)
+            _notificar("Digite um título para o lembrete!", pal.crimson)
             return
 
         hora_norm = validar_e_normalizar_hora(campo_hora)
         if not hora_norm:
             _notificar(
                 "Horário inválido! Use o formato HH:MM (ex: 09:00 ou 14:30).",
-                ft.Colors.RED_700,
+                pal.crimson,
             )
             return
 
@@ -333,11 +353,13 @@ def AgendaView():
             dt_av = novo.datetime_aviso_antecipado
             if dt_av is not None and dt_av <= agora < novo.datetime_evento:
                 _notificar(
-                    f"Lembrete salvo! (O horário de {novo.rotulo_antecedencia} já passou; você será avisado às {hora_norm})"
+                    f"Lembrete salvo! (O horário de {novo.rotulo_antecedencia} já passou; você será avisado às {hora_norm})",
+                    pal.green,
                 )
             else:
                 _notificar(
-                    f"Lembrete agendado para {data_selecionada.strftime('%d/%m/%Y')} às {hora_norm}!"
+                    f"Lembrete agendado para {data_selecionada.strftime('%d/%m/%Y')} às {hora_norm}!",
+                    pal.green,
                 )
 
         elif modal and modal["tipo"] == "editar":
@@ -348,16 +370,18 @@ def AgendaView():
                 existente.hora_evento = hora_norm
                 existente.antecedencia_minutos = antec
                 existente.descricao = campo_descricao.strip()
-                app_state.salvar_lembrete(existente, recalcular_notificacoes=True)
+                app_state.salvar_lembrete(
+                    existente, recalcular_notificacoes=True
+                )
             set_modal(None)
-            _notificar("Lembrete atualizado!")
+            _notificar("Lembrete atualizado!", pal.green)
 
     def confirmar_excluir_lembrete(e=None):
         if modal and modal["tipo"] == "excluir":
             nome = modal["titulo"]
             app_state.remover_lembrete(modal["id"])
             set_modal(None)
-            _notificar(f"Lembrete '{nome}' excluído!")
+            _notificar(f"Lembrete '{nome}' excluído!", pal.green)
 
     # ---- TimePicker Dialog ----
     hora_inicial_picker = datetime.time(9, 0)
@@ -380,7 +404,7 @@ def AgendaView():
         else None
     )
 
-    # ---- Modal Principal (Criar / Editar / Excluir) ----
+    # ---- Modal Principal ----
     dialog_principal = None
     if modal is not None:
         if modal["tipo"] in ("criar", "editar"):
@@ -389,18 +413,22 @@ def AgendaView():
             )
             dialog_principal = ft.AlertDialog(
                 modal=True,
+                bgcolor=pal.card_bg,
                 title=ft.Text(
                     "Novo Lembrete"
                     if modal["tipo"] == "criar"
-                    else "Editar Lembrete"
+                    else "Editar Lembrete",
+                    weight=ft.FontWeight.BOLD,
+                    color=pal.text_primary,
                 ),
                 content=ft.Column(
                     tight=True,
                     spacing=12,
                     controls=[
                         ft.Container(
-                            bgcolor=ft.Colors.TEAL_900,
-                            border_radius=10,
+                            bgcolor=pal.green,
+                            border=ft.Border.all(1.5, "#141414"),
+                            border_radius=8,
                             padding=ft.Padding.symmetric(
                                 horizontal=12, vertical=8
                             ),
@@ -409,15 +437,15 @@ def AgendaView():
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                                 controls=[
                                     ft.Icon(
-                                        ft.Icons.EVENT_ROUNDED,
-                                        size=18,
-                                        color=ft.Colors.TEAL_200,
+                                        shad.LucideIcons.CALENDAR,
+                                        size=16,
+                                        color="#FFFFFF",
                                     ),
                                     ft.Text(
                                         f"Data: {data_selecionada.strftime('%d/%m/%Y')}",
                                         size=13,
                                         weight=ft.FontWeight.BOLD,
-                                        color=ft.Colors.WHITE,
+                                        color="#FFFFFF",
                                     ),
                                 ],
                             ),
@@ -428,7 +456,9 @@ def AgendaView():
                             value=campo_titulo,
                             autofocus=True,
                             dense=True,
-                            on_change=lambda e: set_campo_titulo(e.control.value),
+                            on_change=lambda e: set_campo_titulo(
+                                e.control.value
+                            ),
                             on_submit=confirmar_salvar_lembrete,
                         ),
                         ft.Row(
@@ -445,18 +475,21 @@ def AgendaView():
                                         e.control.value
                                     ),
                                 ),
-                                ft.IconButton(
-                                    icon=ft.Icons.ACCESS_TIME_ROUNDED,
-                                    bgcolor=ft.Colors.TEAL_700,
-                                    icon_color=ft.Colors.WHITE,
+                                botao_icone_quadrado(
+                                    icone=shad.LucideIcons.CLOCK,
+                                    pal=pal,
+                                    bgcolor=pal.crimson,
+                                    icon_color="#FFFFFF",
                                     tooltip="Escolher horário no relógio",
-                                    on_click=lambda e: set_mostrar_relogio(True),
+                                    tamanho=40,
+                                    on_click=lambda e: set_mostrar_relogio(
+                                        True
+                                    ),
                                 ),
                             ],
                         ),
                         ft.Dropdown(
                             label="Enviar lembrete",
-                            leading_icon=ft.Icons.NOTIFICATIONS_ACTIVE_OUTLINED,
                             value=campo_antecedencia,
                             dense=True,
                             options=[
@@ -477,7 +510,8 @@ def AgendaView():
                             ),
                         ),
                         ft.Container(
-                            bgcolor=ft.Colors.BLACK_26,
+                            bgcolor=pal.card_alt_bg,
+                            border=ft.Border.all(1.4, pal.border),
                             border_radius=8,
                             padding=10,
                             content=ft.Row(
@@ -485,14 +519,14 @@ def AgendaView():
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                                 controls=[
                                     ft.Icon(
-                                        ft.Icons.INFO_OUTLINE,
+                                        shad.LucideIcons.BELL,
                                         size=15,
-                                        color=ft.Colors.AMBER_300,
+                                        color=pal.crimson_text_accent,
                                     ),
                                     ft.Text(
                                         resumo_avisos,
                                         size=11,
-                                        color=ft.Colors.WHITE_70,
+                                        color=pal.text_secondary,
                                         expand=True,
                                     ),
                                 ],
@@ -506,8 +540,8 @@ def AgendaView():
                     ),
                     ft.Button(
                         "Agendar",
-                        bgcolor=ft.Colors.TEAL_600,
-                        color=ft.Colors.WHITE,
+                        bgcolor=pal.green,
+                        color="#FFFFFF",
                         on_click=confirmar_salvar_lembrete,
                     ),
                 ],
@@ -516,9 +550,15 @@ def AgendaView():
         elif modal["tipo"] == "excluir":
             dialog_principal = ft.AlertDialog(
                 modal=True,
-                title=ft.Text("Excluir Lembrete"),
+                bgcolor=pal.card_bg,
+                title=ft.Text(
+                    "Excluir Lembrete",
+                    weight=ft.FontWeight.BOLD,
+                    color=pal.text_primary,
+                ),
                 content=ft.Text(
-                    f"Deseja excluir o lembrete '{modal['titulo']}'?"
+                    f"Deseja excluir o lembrete '{modal['titulo']}'?",
+                    color=pal.text_secondary,
                 ),
                 actions=[
                     ft.TextButton(
@@ -526,8 +566,8 @@ def AgendaView():
                     ),
                     ft.Button(
                         "Excluir",
-                        bgcolor=ft.Colors.RED_700,
-                        color=ft.Colors.WHITE,
+                        bgcolor=pal.crimson,
+                        color="#FFFFFF",
                         on_click=confirmar_excluir_lembrete,
                     ),
                 ],
@@ -536,28 +576,40 @@ def AgendaView():
     ft.use_dialog(dialog_principal)
     ft.use_dialog(time_picker_dialog)
 
-    # ---- Grade Mensal do Calendário ----
+    # ---- Grade Mensal Neo-Brutalist (idêntica aos mockups 1 e 10) ----
     semanas = vm.gerar_grade_mes(ano_visivel, mes_visivel)
     resumo_mes = vm.resumo_dias_no_mes(ano_visivel, mes_visivel)
 
-    cabecalho_dias_semana = ft.Row(
-        spacing=4,
-        controls=[
-            ft.Container(
-                expand=True,
-                alignment=ft.Alignment.CENTER,
-                padding=ft.Padding.symmetric(vertical=4),
-                content=ft.Text(
-                    nome_dia,
-                    size=12,
-                    weight=ft.FontWeight.BOLD,
-                    color=ft.Colors.RED_300
-                    if idx == 0
-                    else ft.Colors.WHITE_54,
-                ),
-            )
-            for idx, nome_dia in enumerate(NOMES_DIAS_SEMANA_CURTOS)
-        ],
+    cabecalho_dias_semana = ft.Container(
+        border=ft.Border.only(
+            top=ft.BorderSide(1.8, pal.border),
+            bottom=ft.BorderSide(1.8, pal.border),
+        ),
+        bgcolor=pal.card_alt_bg if not pal.is_dark else pal.topbar_bg,
+        content=ft.Row(
+            spacing=0,
+            controls=[
+                ft.Container(
+                    expand=True,
+                    alignment=ft.Alignment.CENTER,
+                    padding=ft.Padding.symmetric(vertical=7),
+                    border=ft.Border.only(
+                        left=ft.BorderSide(1.4, pal.border)
+                        if idx > 0
+                        else ft.BorderSide(0, pal.card_bg)
+                    ),
+                    content=ft.Text(
+                        nome_dia,
+                        size=12,
+                        weight=ft.FontWeight.W_800,
+                        color=pal.crimson_text_accent
+                        if idx == 0
+                        else pal.text_secondary,
+                    ),
+                )
+                for idx, nome_dia in enumerate(NOMES_DIAS_SEMANA_CURTOS)
+            ],
+        ),
     )
 
     linhas_calendario: list[ft.Control] = []
@@ -565,33 +617,49 @@ def AgendaView():
         celulas_semana: list[ft.Control] = []
         for dia in semana:
             if dia is None:
-                celulas_semana.append(ft.Container(expand=True, height=44))
+                celulas_semana.append(
+                    ft.Container(
+                        expand=True,
+                        height=42,
+                        bgcolor=pal.empty_cell_bg,
+                        border_radius=7,
+                        border=ft.Border.all(
+                            1,
+                            "#2A2D35" if pal.is_dark else "#C5BFAF",
+                        ),
+                    )
+                )
                 continue
 
             eh_selecionado = dia == data_selecionada
             eh_hoje = dia == hoje
-            info_dia = resumo_mes.get(dia.day)  # (pendentes, total) ou None
+            info_dia = resumo_mes.get(dia.day)
 
             if eh_selecionado:
-                cor_fundo = ft.Colors.TEAL_700
-                borda = ft.Border.all(1.5, ft.Colors.TEAL_200)
-                cor_numero = ft.Colors.WHITE
+                cor_fundo = pal.green
+                borda = ft.Border.all(
+                    2, "#141414" if not pal.is_dark else pal.border_strong
+                )
+                cor_numero = "#FFFFFF"
+                sombra_cel = sombra_brutal(pal, 2, 2)
             elif eh_hoje:
-                cor_fundo = ft.Colors.BLACK_26
-                borda = ft.Border.all(1.5, ft.Colors.BLUE_400)
-                cor_numero = ft.Colors.BLUE_300
+                cor_fundo = pal.card_alt_bg
+                borda = ft.Border.all(2, pal.crimson)
+                cor_numero = pal.crimson_text_accent
+                sombra_cel = None
             else:
-                cor_fundo = ft.Colors.TRANSPARENT
-                borda = ft.Border.all(1, ft.Colors.WHITE_10)
-                cor_numero = ft.Colors.WHITE
+                cor_fundo = pal.card_bg
+                borda = ft.Border.all(1.4, pal.border)
+                cor_numero = pal.text_primary
+                sombra_cel = None
 
             indicadores_dia: list[ft.Control] = []
             if info_dia is not None:
                 pendentes_dia, total_dia = info_dia
                 cor_bolinha = (
-                    ft.Colors.AMBER_300
+                    ("#FFFFFF" if eh_selecionado else pal.crimson_text_accent)
                     if pendentes_dia > 0
-                    else ft.Colors.GREEN_400
+                    else ("#A7F3D0" if eh_selecionado else pal.green)
                 )
                 qtd_bolinhas = min(3, total_dia)
                 indicadores_dia.append(
@@ -615,24 +683,25 @@ def AgendaView():
             celulas_semana.append(
                 ft.Container(
                     expand=True,
-                    height=44,
+                    height=42,
                     ink=True,
                     bgcolor=cor_fundo,
                     border=borda,
-                    border_radius=10,
+                    shadow=sombra_cel,
+                    border_radius=7,
                     alignment=ft.Alignment.CENTER,
                     on_click=lambda e, d=dia: selecionar_dia(d),
                     content=ft.Column(
                         alignment=ft.MainAxisAlignment.CENTER,
                         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                        spacing=3,
+                        spacing=2,
                         controls=[
                             ft.Text(
                                 str(dia.day),
                                 size=13,
-                                weight=ft.FontWeight.BOLD
-                                if (eh_selecionado or eh_hoje or info_dia)
-                                else ft.FontWeight.NORMAL,
+                                weight=ft.FontWeight.W_900
+                                if (eh_selecionado or eh_hoje)
+                                else ft.FontWeight.W_700,
                                 color=cor_numero,
                             ),
                             *indicadores_dia,
@@ -640,9 +709,9 @@ def AgendaView():
                     ),
                 )
             )
-        linhas_calendario.append(ft.Row(spacing=4, controls=celulas_semana))
+        linhas_calendario.append(ft.Row(spacing=6, controls=celulas_semana))
 
-    # ---- Lembretes da Data Selecionada ----
+    # ---- Lembretes do Dia e Próximos ----
     lembretes_dia = vm.lembretes_do_dia(data_selecionada)
     proximos = [
         lmb
@@ -653,6 +722,7 @@ def AgendaView():
     controles_dia: list[ft.Control] = [
         LembreteCard(
             lembrete=lmb,
+            pal=pal,
             on_alternar_concluido=lambda item, val: app_state.alternar_conclusao_lembrete(
                 item.id, val
             ),
@@ -665,15 +735,30 @@ def AgendaView():
     if not controles_dia:
         controles_dia.append(
             ft.Container(
-                bgcolor=ft.Colors.BLACK_26,
-                border_radius=12,
-                padding=16,
+                width=float("inf"),
+                bgcolor=pal.card_bg,
+                border=borda_brutal(pal, largura=1.8),
+                shadow=sombra_brutal(pal, 2, 2),
+                border_radius=10,
+                padding=ft.Padding.symmetric(horizontal=16, vertical=18),
                 alignment=ft.Alignment.CENTER,
-                content=ft.Text(
-                    "Nenhum lembrete marcado para esta data.",
-                    size=13,
-                    color=ft.Colors.WHITE_54,
-                    italic=True,
+                content=ft.Row(
+                    tight=True,
+                    spacing=8,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Icon(
+                            shad.LucideIcons.BELL,
+                            size=16,
+                            color=pal.text_muted,
+                        ),
+                        ft.Text(
+                            "Nenhum lembrete marcado para esta data.",
+                            size=13,
+                            color=pal.text_secondary,
+                            italic=True,
+                        ),
+                    ],
                 ),
             )
         )
@@ -682,16 +767,17 @@ def AgendaView():
     if proximos:
         secao_proximos.extend(
             [
-                ft.Container(height=6),
+                ft.Container(height=4),
                 ft.Text(
                     "Próximos Lembretes",
                     size=15,
-                    weight=ft.FontWeight.BOLD,
-                    color=ft.Colors.WHITE_70,
+                    weight=ft.FontWeight.W_800,
+                    color=pal.text_primary,
                 ),
                 *[
                     LembreteCard(
                         lembrete=lmb,
+                        pal=pal,
                         mostrar_data=True,
                         on_alternar_concluido=lambda item, val: app_state.alternar_conclusao_lembrete(
                             item.id, val
@@ -704,40 +790,50 @@ def AgendaView():
             ]
         )
 
-    return ft.View(
-        route="/agenda",
-        appbar=ft.AppBar(
-            leading=ft.IconButton(
-                icon=ft.Icons.GRID_VIEW_ROUNDED,
-                tooltip="Voltar ao Hub Principal",
-                on_click=lambda e: ft.context.page.navigate("/"),
-            ),
-            automatically_imply_leading=False,
-            title=ft.Text("Agenda & Lembretes"),
-            bgcolor=ft.Colors.SURFACE_BRIGHT,
-            actions=[
-                ft.IconButton(
-                    icon=ft.Icons.TODAY_ROUNDED,
-                    tooltip="Ir para Hoje",
-                    on_click=ir_para_hoje,
+    bg_banner_marcar = pal.crimson if pal.is_dark else pal.green
+
+    corpo = ft.SafeArea(
+        expand=True,
+        content=ft.Column(
+            expand=True,
+            spacing=0,
+            controls=[
+                barra_topo_brutal(
+                    titulo="Agenda & Lembretes",
+                    pal=pal,
+                    fundo_crimson=not pal.is_dark,
+                    leading_bgcolor=pal.crimson
+                    if pal.is_dark
+                    else pal.plum_dark,
+                    on_leading=lambda e: ft.context.page.navigate("/hub"),
+                    actions=[
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.CALENDAR,
+                            pal=pal,
+                            bgcolor=pal.plum_dark
+                            if not pal.is_dark
+                            else pal.card_alt_bg,
+                            icon_color="#FFFFFF"
+                            if not pal.is_dark
+                            else pal.text_primary,
+                            tooltip="Ir para Hoje",
+                            on_click=ir_para_hoje,
+                        ),
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.BELL,
+                            pal=pal,
+                            bgcolor=pal.slate
+                            if not pal.is_dark
+                            else pal.card_alt_bg,
+                            icon_color="#FFFFFF"
+                            if not pal.is_dark
+                            else pal.text_primary,
+                            tooltip="Enviar notificação de teste",
+                            on_click=testar_notificacao,
+                        ),
+                    ],
                 ),
-                ft.IconButton(
-                    icon=ft.Icons.NOTIFICATIONS_ACTIVE_OUTLINED,
-                    tooltip="Enviar notificação de teste",
-                    on_click=testar_notificacao,
-                ),
-            ],
-        ),
-        floating_action_button=ft.FloatingActionButton(
-            icon=ft.Icons.ADD_ALARM_ROUNDED,
-            tooltip="Novo Lembrete na Data Selecionada",
-            bgcolor=ft.Colors.TEAL_600,
-            on_click=abrir_modal_novo,
-        ),
-        controls=[
-            ft.SafeArea(
-                expand=True,
-                content=ft.Container(
+                ft.Container(
                     padding=16,
                     expand=True,
                     content=ft.Column(
@@ -745,58 +841,111 @@ def AgendaView():
                         scroll=ft.ScrollMode.AUTO,
                         spacing=12,
                         controls=[
-                            # Cartão do Calendário Mensal
+                            # Cartão Neo-Brutalist do Calendário Mensal
                             ft.Container(
-                                bgcolor=ft.Colors.BLUE_GREY_900,
-                                border=ft.Border.all(1, ft.Colors.WHITE_12),
-                                border_radius=16,
-                                padding=12,
+                                bgcolor=pal.card_bg,
+                                border=borda_brutal(pal, largura=2),
+                                shadow=sombra_brutal(pal, 3, 3),
+                                border_radius=12,
+                                clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
                                 content=ft.Column(
-                                    spacing=8,
+                                    spacing=0,
                                     controls=[
-                                        ft.Row(
-                                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                                            controls=[
-                                                ft.IconButton(
-                                                    icon=ft.Icons.CHEVRON_LEFT_ROUNDED,
-                                                    tooltip="Mês anterior",
-                                                    on_click=lambda e: mudar_mes(-1),
-                                                ),
-                                                ft.Text(
-                                                    f"{NOMES_MESES[mes_visivel]} {ano_visivel}",
-                                                    size=17,
-                                                    weight=ft.FontWeight.BOLD,
-                                                ),
-                                                ft.IconButton(
-                                                    icon=ft.Icons.CHEVRON_RIGHT_ROUNDED,
-                                                    tooltip="Próximo mês",
-                                                    on_click=lambda e: mudar_mes(1),
-                                                ),
-                                            ],
+                                        ft.Container(
+                                            padding=ft.Padding.symmetric(
+                                                horizontal=12, vertical=10
+                                            ),
+                                            content=ft.Row(
+                                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                                                controls=[
+                                                    botao_icone_quadrado(
+                                                        icone=shad.LucideIcons.CHEVRON_LEFT,
+                                                        pal=pal,
+                                                        bgcolor=pal.plum_dark
+                                                        if not pal.is_dark
+                                                        else pal.card_alt_bg,
+                                                        icon_color="#FFFFFF"
+                                                        if not pal.is_dark
+                                                        else pal.text_primary,
+                                                        tooltip="Mês anterior",
+                                                        tamanho=30,
+                                                        icon_size=15,
+                                                        on_click=lambda e: mudar_mes(
+                                                            -1
+                                                        ),
+                                                    ),
+                                                    ft.Text(
+                                                        f"{NOMES_MESES[mes_visivel]} {ano_visivel}",
+                                                        size=16,
+                                                        weight=ft.FontWeight.W_900,
+                                                        color=pal.text_primary,
+                                                    ),
+                                                    botao_icone_quadrado(
+                                                        icone=shad.LucideIcons.CHEVRON_RIGHT,
+                                                        pal=pal,
+                                                        bgcolor=pal.slate
+                                                        if not pal.is_dark
+                                                        else pal.card_alt_bg,
+                                                        icon_color="#FFFFFF"
+                                                        if not pal.is_dark
+                                                        else pal.text_primary,
+                                                        tooltip="Próximo mês",
+                                                        tamanho=30,
+                                                        icon_size=15,
+                                                        on_click=lambda e: mudar_mes(
+                                                            1
+                                                        ),
+                                                    ),
+                                                ],
+                                            ),
                                         ),
                                         cabecalho_dias_semana,
-                                        *linhas_calendario,
+                                        ft.Container(
+                                            padding=10,
+                                            content=ft.Column(
+                                                spacing=6,
+                                                controls=linhas_calendario,
+                                            ),
+                                        ),
                                     ],
                                 ),
                             ),
-                            # Cabeçalho da Data Selecionada + Botão FlatList de Agendar
+                            # Data Selecionada sublinhada + Barra de Marcar Lembrete
                             ft.Column(
                                 spacing=8,
                                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                                 controls=[
-                                    ft.Text(
-                                        formatar_data_extenso(data_selecionada),
-                                        size=15,
-                                        weight=ft.FontWeight.BOLD,
-                                        color=ft.Colors.TEAL_200,
+                                    ft.Column(
+                                        spacing=2,
+                                        controls=[
+                                            ft.Text(
+                                                formatar_data_extenso(
+                                                    data_selecionada
+                                                ),
+                                                size=13,
+                                                weight=ft.FontWeight.W_800,
+                                                color=pal.text_primary,
+                                            ),
+                                            ft.Container(
+                                                width=210,
+                                                height=2,
+                                                bgcolor=pal.border_strong,
+                                            ),
+                                        ],
                                     ),
                                     ft.Container(
                                         ink=True,
                                         on_click=abrir_modal_novo,
-                                        bgcolor=ft.Colors.TEAL_900,
-                                        border=ft.Border.all(1, ft.Colors.TEAL_400),
-                                        border_radius=12,
+                                        bgcolor=bg_banner_marcar,
+                                        border=ft.Border.all(
+                                            2,
+                                            "#141414"
+                                            if not pal.is_dark
+                                            else pal.border_strong,
+                                        ),
+                                        shadow=sombra_brutal(pal, 3, 3),
+                                        border_radius=10,
                                         padding=ft.Padding.symmetric(
                                             horizontal=14, vertical=11
                                         ),
@@ -808,21 +957,22 @@ def AgendaView():
                                                     spacing=10,
                                                     controls=[
                                                         ft.Icon(
-                                                            ft.Icons.ADD_ALERT_ROUNDED,
-                                                            color=ft.Colors.TEAL_200,
-                                                            size=20,
+                                                            shad.LucideIcons.BELL,
+                                                            color="#FFFFFF",
+                                                            size=17,
                                                         ),
                                                         ft.Text(
                                                             f"Marcar lembrete em {data_selecionada.strftime('%d/%m/%Y')}",
-                                                            size=14,
-                                                            weight=ft.FontWeight.BOLD,
-                                                            color=ft.Colors.WHITE,
+                                                            size=13,
+                                                            weight=ft.FontWeight.W_700,
+                                                            color="#FFFFFF",
                                                         ),
                                                     ],
                                                 ),
                                                 ft.Icon(
-                                                    ft.Icons.CHEVRON_RIGHT_ROUNDED,
-                                                    color=ft.Colors.WHITE_70,
+                                                    shad.LucideIcons.CHEVRON_RIGHT,
+                                                    color="#FFFFFF",
+                                                    size=17,
                                                 ),
                                             ],
                                         ),
@@ -835,6 +985,21 @@ def AgendaView():
                         ],
                     ),
                 ),
-            )
-        ],
+            ],
+        ),
+    )
+
+    return ft.View(
+        route="/agenda",
+        bgcolor=pal.bg,
+        padding=0,
+        spacing=0,
+        floating_action_button=fab_quadrado_brutal(
+            icone=ft.Icons.ADD_ALARM_ROUNDED,
+            bgcolor=pal.crimson,
+            pal=pal,
+            tooltip="Novo Lembrete na Data Selecionada",
+            on_click=abrir_modal_novo,
+        ),
+        controls=[envolver_shad_theme(pal, corpo)],
     )

@@ -1,34 +1,103 @@
 import flet as ft
-from viewmodels.home_viewmodel import HomeViewModel
+import flet_shadcn_ui as shad
 from components.custom_navigation_bar import CustomNavigationBar
 from models.gasto import Gasto
 from state.app_state import AppState
+from theme.design_system import (
+    PaletaTema,
+    barra_topo_brutal,
+    borda_brutal,
+    botao_icone_quadrado,
+    envolver_shad_theme,
+    fab_quadrado_brutal,
+    obter_paleta,
+    sombra_brutal,
+)
+from viewmodels.home_viewmodel import HomeViewModel
+
 
 @ft.component
-def GastoItem(gasto: Gasto, on_delete):
-    def delete_clicked(e):
-        on_delete(gasto)
-
-    return ft.ListTile(
-        leading=ft.Icon(ft.Icons.MONETIZATION_ON, color=ft.Colors.RED_400),
-        title=ft.Text(gasto.descricao, weight=ft.FontWeight.BOLD),
-        subtitle=ft.Text(f"{gasto.categoria} • {gasto.data.strftime('%d/%m/%Y')}"),
-        trailing=ft.Row(
+def GastoItem(gasto: Gasto, pal: PaletaTema, on_delete):
+    return ft.Container(
+        bgcolor=pal.card_bg,
+        border_radius=10,
+        border=borda_brutal(pal),
+        shadow=sombra_brutal(pal, 2, 2),
+        padding=ft.Padding.symmetric(horizontal=14, vertical=10),
+        content=ft.Row(
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
-                ft.Text(f"R$ {gasto.valor:.2f}", color=ft.Colors.RED_400, size=16),
-                ft.IconButton(
-                    icon=ft.Icons.DELETE_OUTLINE,
-                    icon_color=ft.Colors.RED_300,
-                    tooltip="Excluir gasto",
-                    on_click=delete_clicked,
-                )
+                ft.Row(
+                    spacing=12,
+                    expand=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Container(
+                            width=38,
+                            height=38,
+                            border_radius=8,
+                            bgcolor=pal.crimson,
+                            border=ft.Border.all(1.5, "#141414"),
+                            alignment=ft.Alignment.CENTER,
+                            content=ft.Icon(
+                                shad.LucideIcons.RECEIPT,
+                                color="#FFFFFF",
+                                size=18,
+                            ),
+                        ),
+                        ft.Column(
+                            spacing=2,
+                            expand=True,
+                            controls=[
+                                ft.Text(
+                                    gasto.descricao,
+                                    size=15,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=pal.text_primary,
+                                ),
+                                ft.Text(
+                                    f"{gasto.categoria} • {gasto.data.strftime('%d/%m/%Y')}",
+                                    size=12,
+                                    color=pal.text_muted,
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+                ft.Row(
+                    tight=True,
+                    spacing=10,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Text(
+                            f"R$ {gasto.valor:.2f}",
+                            size=15,
+                            weight=ft.FontWeight.W_800,
+                            color=pal.crimson_text_accent,
+                        ),
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.TRASH_2,
+                            pal=pal,
+                            tooltip="Excluir gasto",
+                            bgcolor=pal.crimson_dark,
+                            icon_color="#FFFFFF",
+                            tamanho=32,
+                            icon_size=15,
+                            on_click=lambda e: on_delete(gasto),
+                        ),
+                    ],
+                ),
             ],
-            tight=True
-        )
+        ),
     )
+
 
 @ft.component
 def HomeView():
+    """
+    Tela principal do Controle de Gastos (/expenses) em estilo Neo-Brutalist Shadcn.
+    """
     app_state = AppState()
     vm = HomeViewModel()
 
@@ -43,81 +112,167 @@ def HomeView():
 
     ft.use_effect(gerenciar_inscricao, [])
 
+    pal = obter_paleta()
     saldo = vm.saldo_total
     gastos_lista = vm.gastos
 
     def handle_delete(gasto: Gasto):
         vm.handle_excluir(gasto.id)
         ft.context.page.overlay.append(
-            ft.SnackBar(ft.Text(f"'{gasto.descricao}' excluído!"), open=True, bgcolor=ft.Colors.GREEN_700)
+            ft.SnackBar(
+                ft.Text(f"'{gasto.descricao}' excluído!"),
+                open=True,
+                bgcolor=pal.green,
+            )
         )
         ft.context.page.update()
 
-    lista_gastos_controles = []
-    for gasto in gastos_lista:
-        lista_gastos_controles.append(
-            GastoItem(gasto=gasto, on_delete=handle_delete)
+    if gastos_lista:
+        conteudo_recentes: ft.Control = ft.Column(
+            spacing=10,
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+            controls=[
+                GastoItem(gasto=g, pal=pal, on_delete=handle_delete)
+                for g in gastos_lista
+            ],
+        )
+    else:
+        conteudo_recentes = ft.Container(
+            width=float("inf"),
+            bgcolor=pal.card_alt_bg if not pal.is_dark else pal.card_bg,
+            border_radius=12,
+            border=borda_brutal(pal, largura=1.8),
+            shadow=sombra_brutal(pal, 3, 3),
+            padding=ft.Padding.symmetric(horizontal=18, vertical=24),
+            alignment=ft.Alignment.CENTER,
+            content=ft.Container(
+                bgcolor=pal.plum if not pal.is_dark else pal.card_alt_bg,
+                border_radius=8,
+                border=ft.Border.all(
+                    1.5, "#141414" if not pal.is_dark else pal.plum_border
+                ),
+                shadow=sombra_brutal(pal, 2, 2),
+                padding=ft.Padding.symmetric(horizontal=16, vertical=10),
+                content=ft.Row(
+                    tight=True,
+                    spacing=8,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Icon(
+                            shad.LucideIcons.RECEIPT,
+                            size=15,
+                            color="#FFFFFF",
+                        ),
+                        ft.Text(
+                            "Nenhum gasto registrado ainda.",
+                            size=13,
+                            italic=True,
+                            weight=ft.FontWeight.W_600,
+                            color="#FFFFFF",
+                        ),
+                    ],
+                ),
+            ),
         )
 
-    if not lista_gastos_controles:
-        lista_gastos_controles.append(
-            ft.Container(
-                content=ft.Text("Nenhum gasto registrado ainda.", color=ft.Colors.WHITE_54, italic=True),
-                padding=20,
-                alignment=ft.Alignment.CENTER
-            )
-        )
+    corpo = ft.GestureDetector(
+        on_horizontal_drag_end=lambda e: (
+            ft.context.page.navigate("/stats")
+            if e.primary_velocity and e.primary_velocity < -300
+            else None
+        ),
+        expand=True,
+        content=ft.SafeArea(
+            expand=True,
+            content=ft.Column(
+                expand=True,
+                spacing=0,
+                controls=[
+                    barra_topo_brutal(
+                        titulo="Controle de Gastos",
+                        pal=pal,
+                        on_leading=lambda e: ft.context.page.navigate("/hub"),
+                    ),
+                    ft.Container(
+                        padding=18,
+                        expand=True,
+                        content=ft.Column(
+                            expand=True,
+                            spacing=16,
+                            controls=[
+                                # Hero Card MEU SALDO
+                                ft.Container(
+                                    width=float("inf"),
+                                    bgcolor=pal.crimson,
+                                    border_radius=12,
+                                    border=ft.Border.all(
+                                        2,
+                                        "#141414"
+                                        if not pal.is_dark
+                                        else pal.border_strong,
+                                    ),
+                                    shadow=sombra_brutal(pal, 4, 4),
+                                    padding=ft.Padding.symmetric(
+                                        horizontal=22, vertical=20
+                                    ),
+                                    content=ft.Column(
+                                        spacing=4,
+                                        controls=[
+                                            ft.Text(
+                                                "MEU SALDO",
+                                                size=12,
+                                                weight=ft.FontWeight.W_800,
+                                                color="#E8E3D8",
+                                            ),
+                                            ft.Text(
+                                                f"R$ {saldo:.2f}",
+                                                size=42,
+                                                weight=ft.FontWeight.W_900,
+                                                color="#F4EFE6",
+                                            ),
+                                        ],
+                                    ),
+                                ),
+                                # Título Gastos Recentes com sublinhado de destaque
+                                ft.Column(
+                                    spacing=3,
+                                    controls=[
+                                        ft.Text(
+                                            "Gastos Recentes",
+                                            size=19,
+                                            weight=ft.FontWeight.W_800,
+                                            color=pal.text_primary,
+                                        ),
+                                        ft.Container(
+                                            width=58,
+                                            height=3,
+                                            border_radius=2,
+                                            bgcolor=pal.crimson,
+                                        ),
+                                    ],
+                                ),
+                                conteudo_recentes,
+                            ],
+                        ),
+                    ),
+                    CustomNavigationBar(),
+                ],
+            ),
+        ),
+    )
 
     return ft.View(
         route="/expenses",
-        appbar=ft.AppBar(
-            leading=ft.IconButton(
-                icon=ft.Icons.GRID_VIEW_ROUNDED,
-                tooltip="Voltar ao Hub Principal",
-                on_click=lambda e: ft.context.page.navigate("/"),
-            ),
-            automatically_imply_leading=False,
-            title=ft.Text("Controle de Gastos"),
-            bgcolor=ft.Colors.SURFACE_BRIGHT,
+        bgcolor=pal.bg,
+        padding=0,
+        spacing=0,
+        floating_action_button=fab_quadrado_brutal(
+            icone=shad.LucideIcons.PLUS,
+            bgcolor=pal.green,
+            pal=pal,
+            tooltip="Adicionar Gasto",
+            on_click=lambda e: ft.context.page.navigate("/add_expense"),
         ),
-        navigation_bar=CustomNavigationBar(),
-        floating_action_button=ft.FloatingActionButton(
-            icon=ft.Icons.ADD,
-            bgcolor=ft.Colors.BLUE_500,
-            on_click=lambda e: ft.context.page.navigate("/add_expense")
-        ),
-        controls=[
-            ft.GestureDetector(
-                on_horizontal_drag_end=lambda e: ft.context.page.navigate("/stats") if e.primary_velocity < -300 else None,
-                expand=True,
-                content=ft.SafeArea(
-                    ft.Container(
-                        padding=20,
-                        expand=True,
-                        content=ft.Column(
-                            controls=[
-                                ft.Container(
-                                    content=ft.Column([
-                                        ft.Text("Meu Saldo", size=16, color=ft.Colors.WHITE_70),
-                                        ft.Text(f"R$ {saldo:.2f}", size=40, weight=ft.FontWeight.BOLD),
-                                    ]),
-                                    padding=20,
-                                    bgcolor=ft.Colors.BLUE_GREY_900,
-                                    border_radius=10,
-                                    width=float("inf")
-                                ),
-                                ft.Container(height=20),
-                                ft.Text("Gastos Recentes", size=20, weight=ft.FontWeight.BOLD),
-                                ft.Column(
-                                    controls=lista_gastos_controles,
-                                    scroll=ft.ScrollMode.AUTO,
-                                    expand=True
-                                )
-                            ],
-                            expand=True
-                        )
-                    )
-                )
-            )
-        ]
+        controls=[envolver_shad_theme(pal, corpo)],
     )

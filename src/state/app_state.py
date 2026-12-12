@@ -92,6 +92,32 @@ class AppState:
         self.db_manager.salvar_configuracao(nova_config)
         self.fetch_dados()
 
+    @property
+    def is_dark(self) -> bool:
+        if self.config is None:
+            return True
+        return (getattr(self.config, "tema", "dark") or "dark") != "light"
+
+    def definir_tema(self, modo: str, page=None):
+        """Define 'dark' ou 'light', persiste no SQLite e atualiza a página Flet."""
+        novo_tema = "light" if modo == "light" else "dark"
+        cfg = self.config or self.db_manager.obter_configuracao()
+        cfg.tema = novo_tema
+        self.db_manager.salvar_configuracao(cfg)
+        self.fetch_dados()
+        if page is not None:
+            import flet as ft
+
+            page.theme_mode = (
+                ft.ThemeMode.LIGHT if novo_tema == "light" else ft.ThemeMode.DARK
+            )
+            page.update()
+
+    def alternar_tema(self, page=None):
+        """Alterna entre a versão Dark e a versão White (Paper Light)."""
+        proximo = "light" if self.is_dark else "dark"
+        self.definir_tema(proximo, page=page)
+
     # ========================
     # Pastas
     # ========================

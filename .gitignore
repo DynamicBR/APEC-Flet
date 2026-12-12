@@ -161,3 +161,8 @@ cython_debug/
 
 # Flet
 storage/
+
+# Android signing keystores (nunca versionar!)
+*.jks
+*.keystore
+key.properties

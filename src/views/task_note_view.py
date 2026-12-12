@@ -1,12 +1,22 @@
 import flet as ft
+import flet_shadcn_ui as shad
 from models.item_tarefa import ItemTarefa
 from state.app_state import AppState
+from theme.design_system import (
+    PaletaTema,
+    barra_topo_brutal,
+    borda_brutal,
+    botao_icone_quadrado,
+    envolver_shad_theme,
+    obter_paleta,
+    sombra_brutal,
+)
 from viewmodels.notas_viewmodel import NotasViewModel
 
 
-def _notificar(texto: str, cor=ft.Colors.GREEN_700):
+def _notificar(texto: str, cor="#1E4F2D"):
     ft.context.page.overlay.append(
-        ft.SnackBar(ft.Text(texto), open=True, bgcolor=cor)
+        ft.SnackBar(ft.Text(texto, color="#FFFFFF"), open=True, bgcolor=cor)
     )
     ft.context.page.update()
 
@@ -14,19 +24,21 @@ def _notificar(texto: str, cor=ft.Colors.GREEN_700):
 @ft.component
 def ItemTarefaCard(
     item: ItemTarefa,
+    pal: PaletaTema,
     on_alternar,
     on_editar,
     on_excluir,
 ):
     concluida = bool(item.concluida)
     return ft.Container(
-        bgcolor=ft.Colors.BLACK_26 if concluida else ft.Colors.BLUE_GREY_900,
+        bgcolor=pal.card_alt_bg if concluida else pal.card_bg,
         border=ft.Border.all(
-            1.5 if concluida else 1,
-            ft.Colors.GREEN_700 if concluida else ft.Colors.WHITE_12,
+            1.8,
+            pal.green if concluida else pal.border,
         ),
-        border_radius=12,
-        padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+        shadow=sombra_brutal(pal, 2, 2),
+        border_radius=10,
+        padding=ft.Padding.symmetric(horizontal=10, vertical=8),
         content=ft.Row(
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -38,10 +50,12 @@ def ItemTarefaCard(
                     controls=[
                         ft.Checkbox(
                             value=concluida,
-                            active_color=ft.Colors.GREEN_400,
-                            check_color=ft.Colors.BLACK,
+                            active_color=pal.green,
+                            check_color="#FFFFFF",
                             tooltip="Confirmar que terminou a tarefa",
-                            on_change=lambda e: on_alternar(item, e.control.value),
+                            on_change=lambda e: on_alternar(
+                                item, e.control.value
+                            ),
                         ),
                         ft.Column(
                             expand=True,
@@ -50,13 +64,14 @@ def ItemTarefaCard(
                                 ft.Text(
                                     item.texto,
                                     size=15,
+                                    weight=ft.FontWeight.W_600,
                                     style=ft.TextStyle(
                                         decoration=ft.TextDecoration.LINE_THROUGH
                                         if concluida
                                         else ft.TextDecoration.NONE,
-                                        color=ft.Colors.WHITE_54
+                                        color=pal.text_muted
                                         if concluida
-                                        else ft.Colors.WHITE,
+                                        else pal.text_primary,
                                     ),
                                 ),
                                 *(
@@ -67,12 +82,17 @@ def ItemTarefaCard(
                                                 ft.Icon(
                                                     ft.Icons.VERIFIED_ROUNDED,
                                                     size=12,
-                                                    color=ft.Colors.GREEN_400,
+                                                    color=pal.green
+                                                    if not pal.is_dark
+                                                    else "#4ADE80",
                                                 ),
                                                 ft.Text(
                                                     "Tarefa concluída",
                                                     size=11,
-                                                    color=ft.Colors.GREEN_400,
+                                                    weight=ft.FontWeight.BOLD,
+                                                    color=pal.green
+                                                    if not pal.is_dark
+                                                    else "#4ADE80",
                                                 ),
                                             ],
                                         )
@@ -86,20 +106,24 @@ def ItemTarefaCard(
                 ),
                 ft.Row(
                     tight=True,
-                    spacing=0,
+                    spacing=6,
                     controls=[
-                        ft.IconButton(
-                            icon=ft.Icons.EDIT_OUTLINED,
-                            icon_size=18,
-                            icon_color=ft.Colors.WHITE_54,
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.PENCIL,
+                            pal=pal,
                             tooltip="Editar tarefa",
+                            tamanho=30,
+                            icon_size=14,
                             on_click=lambda e: on_editar(item),
                         ),
-                        ft.IconButton(
-                            icon=ft.Icons.DELETE_OUTLINE,
-                            icon_size=18,
-                            icon_color=ft.Colors.RED_300,
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.TRASH_2,
+                            pal=pal,
+                            bgcolor=pal.crimson,
+                            icon_color="#FFFFFF",
                             tooltip="Remover tarefa",
+                            tamanho=30,
+                            icon_size=14,
                             on_click=lambda e: on_excluir(item),
                         ),
                     ],
@@ -112,8 +136,7 @@ def ItemTarefaCard(
 @ft.component
 def TaskNoteView():
     """
-    Editor de Anotação no estilo Lista de Tarefas (To-Do / Checklist),
-    com bloco de confirmação de término para cada item digitado.
+    Editor de Lista de Tarefas (To-Do / Checklist) em estilo Neo-Brutalist Shadcn.
     """
     params = ft.use_route_params()
     try:
@@ -135,10 +158,13 @@ def TaskNoteView():
 
     ft.use_effect(gerenciar_inscricao, [])
 
+    pal = obter_paleta()
     nota = vm.obter_anotacao_por_id(note_id)
 
     titulo, set_titulo = ft.use_state(nota.titulo if nota else "")
-    nota_carregada_id, set_nota_carregada_id = ft.use_state(nota.id if nota else -1)
+    nota_carregada_id, set_nota_carregada_id = ft.use_state(
+        nota.id if nota else -1
+    )
     texto_nova_tarefa, set_texto_nova_tarefa = ft.use_state("")
 
     modal, set_modal = ft.use_state(None)
@@ -154,22 +180,38 @@ def TaskNoteView():
         ft.use_dialog(None)
         return ft.View(
             route=f"/notes/task/{note_id}",
-            appbar=ft.AppBar(
-                leading=ft.IconButton(
-                    icon=ft.Icons.ARROW_BACK,
-                    on_click=lambda e: ft.context.page.navigate("/notes"),
-                ),
-                automatically_imply_leading=False,
-                title=ft.Text("Lista não encontrada"),
-                bgcolor=ft.Colors.SURFACE_BRIGHT,
-            ),
+            bgcolor=pal.bg,
+            padding=0,
             controls=[
-                ft.Container(
-                    expand=True,
-                    alignment=ft.Alignment.CENTER,
-                    content=ft.Button(
-                        "Voltar para Anotações",
-                        on_click=lambda e: ft.context.page.navigate("/notes"),
+                envolver_shad_theme(
+                    pal,
+                    ft.SafeArea(
+                        expand=True,
+                        content=ft.Column(
+                            expand=True,
+                            controls=[
+                                barra_topo_brutal(
+                                    titulo="Lista não encontrada",
+                                    pal=pal,
+                                    leading_icon=ft.Icons.ARROW_BACK_ROUNDED,
+                                    on_leading=lambda e: ft.context.page.navigate(
+                                        "/notes"
+                                    ),
+                                ),
+                                ft.Container(
+                                    expand=True,
+                                    alignment=ft.Alignment.CENTER,
+                                    content=ft.Button(
+                                        "Voltar para Anotações",
+                                        bgcolor=pal.crimson,
+                                        color="#FFFFFF",
+                                        on_click=lambda e: ft.context.page.navigate(
+                                            "/notes"
+                                        ),
+                                    ),
+                                ),
+                            ],
+                        ),
                     ),
                 )
             ],
@@ -190,7 +232,7 @@ def TaskNoteView():
         nota.titulo = limpo
         set_titulo(limpo)
         app_state.salvar_anotacao(nota)
-        _notificar("Lista de tarefas salva!")
+        _notificar("Lista de tarefas salva!", pal.green)
 
     def mudar_pasta(e):
         val = e.control.value
@@ -201,7 +243,9 @@ def TaskNoteView():
     async def adicionar_tarefa(e=None):
         texto = texto_nova_tarefa.strip()
         if not texto:
-            _notificar("Digite o texto da tarefa antes de adicionar.", ft.Colors.RED_700)
+            _notificar(
+                "Digite o texto da tarefa antes de adicionar.", pal.crimson
+            )
             return
         persistir_titulo_se_mudou()
         set_texto_nova_tarefa("")
@@ -220,7 +264,7 @@ def TaskNoteView():
     def confirmar_edicao_item(e=None):
         novo = texto_edicao_item.strip()
         if not novo:
-            _notificar("O texto da tarefa não pode ficar vazio.", ft.Colors.RED_700)
+            _notificar("O texto da tarefa não pode ficar vazio.", pal.crimson)
             return
         if modal and modal["tipo"] == "editar_item":
             app_state.editar_item_tarefa(modal["item_id"], novo)
@@ -231,22 +275,26 @@ def TaskNoteView():
 
     def limpar_concluidas(e=None):
         app_state.limpar_itens_concluidos(nota.id)
-        _notificar("Tarefas concluídas removidas da lista.")
+        _notificar("Tarefas concluídas removidas da lista.", pal.green)
 
     def confirmar_excluir_lista(e=None):
         nome = nota.titulo
         set_modal(None)
         app_state.remover_anotacao(nota.id)
-        _notificar(f"'{nome}' excluída!")
+        _notificar(f"'{nome}' excluída!", pal.green)
         ft.context.page.navigate("/notes")
 
-    # ---- Diálogos ----
     dialog_ativo = None
     if modal is not None:
         if modal["tipo"] == "editar_item":
             dialog_ativo = ft.AlertDialog(
                 modal=True,
-                title=ft.Text("Editar Tarefa"),
+                bgcolor=pal.card_bg,
+                title=ft.Text(
+                    "Editar Tarefa",
+                    weight=ft.FontWeight.BOLD,
+                    color=pal.text_primary,
+                ),
                 content=ft.TextField(
                     label="Descrição da tarefa",
                     value=texto_edicao_item,
@@ -255,11 +303,13 @@ def TaskNoteView():
                     on_submit=confirmar_edicao_item,
                 ),
                 actions=[
-                    ft.TextButton("Cancelar", on_click=lambda e: set_modal(None)),
+                    ft.TextButton(
+                        "Cancelar", on_click=lambda e: set_modal(None)
+                    ),
                     ft.Button(
                         "Salvar",
-                        bgcolor=ft.Colors.BLUE_600,
-                        color=ft.Colors.WHITE,
+                        bgcolor=pal.green,
+                        color="#FFFFFF",
                         on_click=confirmar_edicao_item,
                     ),
                 ],
@@ -267,16 +317,24 @@ def TaskNoteView():
         elif modal["tipo"] == "excluir_lista":
             dialog_ativo = ft.AlertDialog(
                 modal=True,
-                title=ft.Text("Excluir Lista de Tarefas"),
+                bgcolor=pal.card_bg,
+                title=ft.Text(
+                    "Excluir Lista de Tarefas",
+                    weight=ft.FontWeight.BOLD,
+                    color=pal.text_primary,
+                ),
                 content=ft.Text(
-                    f"Deseja excluir '{nota.titulo}' e todas as suas tarefas?"
+                    f"Deseja excluir '{nota.titulo}' e todas as suas tarefas?",
+                    color=pal.text_secondary,
                 ),
                 actions=[
-                    ft.TextButton("Cancelar", on_click=lambda e: set_modal(None)),
+                    ft.TextButton(
+                        "Cancelar", on_click=lambda e: set_modal(None)
+                    ),
                     ft.Button(
                         "Excluir",
-                        bgcolor=ft.Colors.RED_700,
-                        color=ft.Colors.WHITE,
+                        bgcolor=pal.crimson,
+                        color="#FFFFFF",
                         on_click=confirmar_excluir_lista,
                     ),
                 ],
@@ -288,13 +346,14 @@ def TaskNoteView():
     concluidas, total = vm.resumo_tarefas_anotacao(nota.id)
     progresso = (concluidas / total) if total > 0 else 0.0
     tudo_concluido = total > 0 and concluidas == total
-    cor_progresso = ft.Colors.GREEN_400 if tudo_concluido else ft.Colors.AMBER_400
 
     opcoes_pastas = [
         ft.dropdown.Option(key="sem_pasta", text="Sem pasta"),
         *[ft.dropdown.Option(key=str(p.id), text=p.nome) for p in vm.pastas],
     ]
-    valor_pasta_atual = str(nota.pasta_id) if nota.pasta_id is not None else "sem_pasta"
+    valor_pasta_atual = (
+        str(nota.pasta_id) if nota.pasta_id is not None else "sem_pasta"
+    )
 
     pendentes = [i for i in itens if not i.concluida]
     finalizadas = [i for i in itens if i.concluida]
@@ -303,21 +362,25 @@ def TaskNoteView():
     if not itens:
         controles_itens.append(
             ft.Container(
-                padding=26,
+                bgcolor=pal.card_bg,
+                border=borda_brutal(pal, largura=1.6),
+                shadow=sombra_brutal(pal, 2, 2),
+                border_radius=12,
+                padding=24,
                 alignment=ft.Alignment.CENTER,
                 content=ft.Column(
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     spacing=8,
                     controls=[
                         ft.Icon(
-                            ft.Icons.CHECKLIST_RTL_ROUNDED,
-                            size=48,
-                            color=ft.Colors.WHITE_24,
+                            shad.LucideIcons.LIST_TODO,
+                            size=38,
+                            color=pal.text_muted,
                         ),
                         ft.Text(
-                            "Digite sua primeira tarefa acima.\nAssim que adicioná-la, marque o bloco ao lado quando terminar!",
+                            "Digite sua primeira tarefa acima.\nMarque o bloco ao lado assim que terminar!",
                             size=13,
-                            color=ft.Colors.WHITE_54,
+                            color=pal.text_secondary,
                             text_align=ft.TextAlign.CENTER,
                         ),
                     ],
@@ -330,14 +393,15 @@ def TaskNoteView():
                 ft.Text(
                     f"Pendentes ({len(pendentes)})",
                     size=13,
-                    weight=ft.FontWeight.BOLD,
-                    color=ft.Colors.AMBER_300,
+                    weight=ft.FontWeight.W_800,
+                    color=pal.crimson_text_accent,
                 )
             )
             for item in pendentes:
                 controles_itens.append(
                     ItemTarefaCard(
                         item=item,
+                        pal=pal,
                         on_alternar=alternar_tarefa,
                         on_editar=abrir_edicao_item,
                         on_excluir=excluir_item,
@@ -353,8 +417,8 @@ def TaskNoteView():
                         ft.Text(
                             f"Concluídas ({len(finalizadas)})",
                             size=13,
-                            weight=ft.FontWeight.BOLD,
-                            color=ft.Colors.GREEN_400,
+                            weight=ft.FontWeight.W_800,
+                            color=pal.green if not pal.is_dark else "#4ADE80",
                         ),
                         ft.TextButton(
                             "Limpar concluídas",
@@ -368,70 +432,112 @@ def TaskNoteView():
                 controles_itens.append(
                     ItemTarefaCard(
                         item=item,
+                        pal=pal,
                         on_alternar=alternar_tarefa,
                         on_editar=abrir_edicao_item,
                         on_excluir=excluir_item,
                     )
                 )
 
-    return ft.View(
-        route=f"/notes/task/{nota.id}",
-        appbar=ft.AppBar(
-            leading=ft.IconButton(
-                icon=ft.Icons.ARROW_BACK,
-                tooltip="Voltar para Anotações",
-                on_click=voltar,
-            ),
-            automatically_imply_leading=False,
-            title=ft.Text("Lista de Tarefas"),
-            bgcolor=ft.Colors.SURFACE_BRIGHT,
-            actions=[
-                ft.IconButton(
-                    icon=ft.Icons.SAVE_OUTLINED,
-                    tooltip="Salvar título",
-                    on_click=salvar_manual,
+    bg_progresso = pal.green if tudo_concluido else pal.crimson
+    corpo = ft.SafeArea(
+        expand=True,
+        content=ft.Column(
+            expand=True,
+            spacing=0,
+            controls=[
+                barra_topo_brutal(
+                    titulo="Lista de Tarefas",
+                    pal=pal,
+                    leading_icon=ft.Icons.ARROW_BACK_ROUNDED,
+                    leading_tooltip="Voltar para Anotações",
+                    on_leading=voltar,
+                    actions=[
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.SAVE,
+                            pal=pal,
+                            bgcolor=pal.green,
+                            icon_color="#FFFFFF",
+                            tooltip="Salvar lista",
+                            on_click=salvar_manual,
+                        ),
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.TRASH_2,
+                            pal=pal,
+                            bgcolor=pal.crimson,
+                            icon_color="#FFFFFF",
+                            tooltip="Excluir lista",
+                            on_click=lambda e: set_modal(
+                                {"tipo": "excluir_lista"}
+                            ),
+                        ),
+                    ],
                 ),
-                ft.IconButton(
-                    icon=ft.Icons.DELETE_OUTLINE,
-                    icon_color=ft.Colors.RED_300,
-                    tooltip="Excluir lista",
-                    on_click=lambda e: set_modal({"tipo": "excluir_lista"}),
-                ),
-            ],
-        ),
-        controls=[
-            ft.SafeArea(
-                expand=True,
-                content=ft.Container(
+                ft.Container(
                     padding=16,
                     expand=True,
                     content=ft.Column(
                         expand=True,
                         spacing=12,
                         controls=[
-                            ft.TextField(
-                                label="Título da Lista",
-                                value=titulo,
-                                text_style=ft.TextStyle(
-                                    size=18,
-                                    weight=ft.FontWeight.BOLD,
-                                ),
-                                dense=True,
-                                on_change=lambda e: set_titulo(e.control.value),
-                                on_blur=lambda e: persistir_titulo_se_mudou(),
-                                on_submit=salvar_manual,
+                            ft.Row(
+                                spacing=8,
+                                controls=[
+                                    ft.TextField(
+                                        expand=2,
+                                        label="Título da Lista",
+                                        value=titulo,
+                                        dense=True,
+                                        bgcolor=pal.input_bg,
+                                        border=ft.OutlineInputBorder(
+                                            border_radius=8,
+                                            side=ft.BorderSide(
+                                                1.8, pal.border
+                                            ),
+                                        ),
+                                        text_style=ft.TextStyle(
+                                            size=16,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=pal.text_primary,
+                                        ),
+                                        on_change=lambda e: set_titulo(
+                                            e.control.value
+                                        ),
+                                        on_blur=lambda e: persistir_titulo_se_mudou(),
+                                        on_submit=salvar_manual,
+                                    ),
+                                    ft.Dropdown(
+                                        expand=1,
+                                        label="Pasta",
+                                        value=valor_pasta_atual,
+                                        options=opcoes_pastas,
+                                        dense=True,
+                                        filled=True,
+                                        fill_color=pal.input_bg,
+                                        border=ft.OutlineInputBorder(
+                                            border_radius=8,
+                                            side=ft.BorderSide(
+                                                1.8, pal.border
+                                            ),
+                                        ),
+                                        text_style=ft.TextStyle(
+                                            color=pal.text_primary, size=13
+                                        ),
+                                        on_select=mudar_pasta,
+                                    ),
+                                ],
                             ),
-                            ft.Dropdown(
-                                label="Pasta",
-                                leading_icon=ft.Icons.FOLDER_OUTLINED,
-                                value=valor_pasta_atual,
-                                options=opcoes_pastas,
-                                dense=True,
-                                on_select=mudar_pasta,
-                            ),
+                            # Card de Progresso Neo-Brutalist
                             ft.Container(
-                                bgcolor=ft.Colors.BLUE_GREY_900,
-                                border_radius=12,
+                                bgcolor=bg_progresso,
+                                border_radius=10,
+                                border=ft.Border.all(
+                                    2,
+                                    "#141414"
+                                    if not pal.is_dark
+                                    else pal.border_strong,
+                                ),
+                                shadow=sombra_brutal(pal, 3, 3),
                                 padding=12,
                                 content=ft.Column(
                                     spacing=6,
@@ -439,40 +545,28 @@ def TaskNoteView():
                                         ft.Row(
                                             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                                             controls=[
-                                                ft.Row(
-                                                    spacing=6,
-                                                    controls=[
-                                                        ft.Icon(
-                                                            ft.Icons.TASK_ALT_ROUNDED
-                                                            if tudo_concluido
-                                                            else ft.Icons.PENDING_ACTIONS_ROUNDED,
-                                                            size=18,
-                                                            color=cor_progresso,
-                                                        ),
-                                                        ft.Text(
-                                                            "Todas as tarefas concluídas!"
-                                                            if tudo_concluido
-                                                            else f"{concluidas} de {total} concluída(s)",
-                                                            size=13,
-                                                            weight=ft.FontWeight.W_600,
-                                                            color=cor_progresso
-                                                            if tudo_concluido
-                                                            else ft.Colors.WHITE,
-                                                        ),
-                                                    ],
+                                                ft.Text(
+                                                    "Todas as tarefas concluídas!"
+                                                    if tudo_concluido
+                                                    else f"{concluidas} de {total} concluída(s)",
+                                                    size=13,
+                                                    weight=ft.FontWeight.W_800,
+                                                    color="#FFFFFF",
                                                 ),
                                                 ft.Text(
                                                     f"{progresso * 100:.0f}%",
                                                     size=13,
-                                                    weight=ft.FontWeight.BOLD,
-                                                    color=cor_progresso,
+                                                    weight=ft.FontWeight.W_900,
+                                                    color="#FFFFFF",
                                                 ),
                                             ],
                                         ),
                                         ft.ProgressBar(
                                             value=progresso,
-                                            color=cor_progresso,
-                                            bgcolor=ft.Colors.WHITE_12,
+                                            color="#FFFFFF",
+                                            bgcolor="#141414",
+                                            bar_height=7,
+                                            border_radius=4,
                                         ),
                                     ],
                                 ),
@@ -487,17 +581,29 @@ def TaskNoteView():
                                         hint_text="Digite uma nova tarefa e pressione Enter...",
                                         value=texto_nova_tarefa,
                                         dense=True,
-                                        border=ft.OutlineInputBorder(border_radius=12),
+                                        bgcolor=pal.input_bg,
+                                        border=ft.OutlineInputBorder(
+                                            border_radius=10,
+                                            side=ft.BorderSide(
+                                                1.8, pal.border
+                                            ),
+                                        ),
+                                        text_style=ft.TextStyle(
+                                            color=pal.text_primary
+                                        ),
                                         on_change=lambda e: set_texto_nova_tarefa(
                                             e.control.value
                                         ),
                                         on_submit=adicionar_tarefa,
                                     ),
-                                    ft.IconButton(
-                                        icon=ft.Icons.ADD_TASK_ROUNDED,
-                                        bgcolor=ft.Colors.BLUE_600,
-                                        icon_color=ft.Colors.WHITE,
+                                    botao_icone_quadrado(
+                                        icone=shad.LucideIcons.PLUS,
+                                        pal=pal,
+                                        bgcolor=pal.green,
+                                        icon_color="#FFFFFF",
                                         tooltip="Adicionar tarefa",
+                                        tamanho=42,
+                                        icon_size=20,
                                         on_click=adicionar_tarefa,
                                     ),
                                 ],
@@ -511,6 +617,14 @@ def TaskNoteView():
                         ],
                     ),
                 ),
-            )
-        ],
+            ],
+        ),
+    )
+
+    return ft.View(
+        route=f"/notes/task/{nota.id}",
+        bgcolor=pal.bg,
+        padding=0,
+        spacing=0,
+        controls=[envolver_shad_theme(pal, corpo)],
     )

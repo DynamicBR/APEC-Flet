@@ -27,9 +27,17 @@ class DatabaseManager:
             self._inicializado = True
 
     def init_db(self):
-        """Configurar banco SQLite, conectando ao Proxy e criando tabelas"""
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        db_path = os.path.join(base_dir, "gasto.db")
+        """Configurar banco SQLite, conectando ao Proxy e criando tabelas.
+        No Android/iOS utiliza FLET_APP_STORAGE_DATA (diretório gravável do app),
+        com fallback para a raiz do projeto no Desktop.
+        """
+        storage_dir = os.getenv("FLET_APP_STORAGE_DATA")
+        if storage_dir:
+            os.makedirs(storage_dir, exist_ok=True)
+            db_path = os.path.join(storage_dir, "gasto.db")
+        else:
+            base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+            db_path = os.path.join(base_dir, "gasto.db")
 
         self.sqlite_db = SqliteDatabase(db_path, pragmas={"foreign_keys": 1})
 
@@ -54,6 +62,13 @@ class DatabaseManager:
                 "ALTER TABLE anotacao ADD COLUMN doc_spans TEXT NOT NULL DEFAULT '[]'"
             )
 
+        cursor_cfg = self.sqlite_db.execute_sql("PRAGMA table_info(configuracao)")
+        colunas_cfg = {row[1] for row in cursor_cfg.fetchall()}
+        if colunas_cfg and "tema" not in colunas_cfg:
+            self.sqlite_db.execute_sql(
+                "ALTER TABLE configuracao ADD COLUMN tema TEXT NOT NULL DEFAULT 'dark'"
+            )
+
     # ========================
     # Gastos e Configurações
     # ========================
@@ -74,7 +89,12 @@ class DatabaseManager:
         """Retorna a configuração do usuário ou cria um padrão se não existir"""
         config, _ = Configuracao.get_or_create(
             id=1,
-            defaults={"salario": 0.0, "frequencia": 1, "periodo": "Mensal"},
+            defaults={
+                "salario": 0.0,
+                "frequencia": 1,
+                "periodo": "Mensal",
+                "tema": "dark",
+            },
         )
         return config
 

@@ -1,5 +1,15 @@
 import flet as ft
+import flet_shadcn_ui as shad
 from state.app_state import AppState
+from theme.design_system import (
+    PaletaTema,
+    barra_topo_brutal,
+    borda_brutal,
+    botao_icone_quadrado,
+    envolver_shad_theme,
+    obter_paleta,
+    sombra_brutal,
+)
 from utils.rich_text_utils import (
     TAMANHOS_FONTE,
     ajustar_spans_apos_edicao,
@@ -24,9 +34,9 @@ _CAUSAS_CURSOR_USUARIO = {
 }
 
 
-def _notificar(texto: str, cor=ft.Colors.GREEN_700):
+def _notificar(texto: str, cor="#1E4F2D"):
     ft.context.page.overlay.append(
-        ft.SnackBar(ft.Text(texto), open=True, bgcolor=cor)
+        ft.SnackBar(ft.Text(texto, color="#FFFFFF"), open=True, bgcolor=cor)
     )
     ft.context.page.update()
 
@@ -43,36 +53,34 @@ def _converter_text_align(alinhamento: str) -> ft.TextAlign:
 
 @ft.component
 def BotaoToolbar(
+    pal: PaletaTema,
     icone=None,
     texto: str | None = None,
     ativo: bool = False,
     tooltip: str = "",
     on_click=None,
 ):
+    cor_fg = "#FFFFFF" if ativo else pal.text_primary
     conteudo = (
-        ft.Icon(
-            icone,
-            size=17,
-            color=ft.Colors.WHITE if ativo else ft.Colors.WHITE_70,
-        )
+        ft.Icon(icone, size=17, color=cor_fg)
         if icone is not None
         else ft.Text(
             texto or "",
             size=12,
             weight=ft.FontWeight.BOLD,
-            color=ft.Colors.WHITE if ativo else ft.Colors.WHITE_70,
+            color=cor_fg,
         )
     )
     return ft.Container(
         ink=True,
         on_click=on_click,
         tooltip=tooltip,
-        bgcolor=ft.Colors.BLUE_700 if ativo else ft.Colors.BLACK_26,
+        bgcolor=pal.crimson if ativo else pal.input_bg,
         border=ft.Border.all(
-            1,
-            ft.Colors.BLUE_300 if ativo else ft.Colors.WHITE_12,
+            1.5,
+            "#141414" if (ativo and not pal.is_dark) else pal.border,
         ),
-        border_radius=8,
+        border_radius=7,
         padding=ft.Padding.symmetric(horizontal=9, vertical=6),
         alignment=ft.Alignment.CENTER,
         content=conteudo,
@@ -82,11 +90,7 @@ def BotaoToolbar(
 @ft.component
 def DocumentNoteView():
     """
-    Editor de Documentos Simples ("estilo Word") com:
-    - Formatação global ou por trecho selecionado (tamanho da fonte, negrito, itálico, sublinhado)
-    - Alinhamento Esquerda, Centro, Direita e Justificado
-    - Continuação automática de listas com marcadores e numeradas ao pressionar Enter
-    - Prévia formatada ao vivo e Modo Leitura completa
+    Editor de Documentos Simples ("estilo Word") em estilo Neo-Brutalist Shadcn (White / Dark).
     """
     params = ft.use_route_params()
     try:
@@ -108,15 +112,22 @@ def DocumentNoteView():
 
     ft.use_effect(gerenciar_inscricao, [])
 
+    pal = obter_paleta()
     nota = vm.obter_anotacao_por_id(note_id)
 
     spans_iniciais = carregar_spans(nota.doc_spans) if nota else []
-    nota_carregada_id, set_nota_carregada_id = ft.use_state(nota.id if nota else -1)
+    nota_carregada_id, set_nota_carregada_id = ft.use_state(
+        nota.id if nota else -1
+    )
     titulo, set_titulo = ft.use_state(nota.titulo if nota else "")
     conteudo, set_conteudo = ft.use_state((nota.conteudo or "") if nota else "")
-    font_size, set_font_size = ft.use_state((nota.doc_font_size or 16) if nota else 16)
+    font_size, set_font_size = ft.use_state(
+        (nota.doc_font_size or 16) if nota else 16
+    )
     negrito, set_negrito = ft.use_state(bool(nota.doc_bold) if nota else False)
-    italico, set_italico = ft.use_state(bool(nota.doc_italic) if nota else False)
+    italico, set_italico = ft.use_state(
+        bool(nota.doc_italic) if nota else False
+    )
     sublinhado, set_sublinhado = ft.use_state(
         bool(nota.doc_underline) if nota else False
     )
@@ -125,7 +136,7 @@ def DocumentNoteView():
     )
     spans, set_spans = ft.use_state(spans_iniciais)
 
-    selecao_ativa, set_selecao_ativa = ft.use_state(None)  # None ou (start, end)
+    selecao_ativa, set_selecao_ativa = ft.use_state(None)
     pending_selection, set_pending_selection = ft.use_state(None)
     mostrar_previa_ao_vivo, set_mostrar_previa_ao_vivo = ft.use_state(
         bool(spans_iniciais)
@@ -158,22 +169,38 @@ def DocumentNoteView():
         ft.use_dialog(None)
         return ft.View(
             route=f"/notes/doc/{note_id}",
-            appbar=ft.AppBar(
-                leading=ft.IconButton(
-                    icon=ft.Icons.ARROW_BACK,
-                    on_click=lambda e: ft.context.page.navigate("/notes"),
-                ),
-                automatically_imply_leading=False,
-                title=ft.Text("Documento não encontrado"),
-                bgcolor=ft.Colors.SURFACE_BRIGHT,
-            ),
+            bgcolor=pal.bg,
+            padding=0,
             controls=[
-                ft.Container(
-                    expand=True,
-                    alignment=ft.Alignment.CENTER,
-                    content=ft.Button(
-                        "Voltar para Anotações",
-                        on_click=lambda e: ft.context.page.navigate("/notes"),
+                envolver_shad_theme(
+                    pal,
+                    ft.SafeArea(
+                        expand=True,
+                        content=ft.Column(
+                            expand=True,
+                            controls=[
+                                barra_topo_brutal(
+                                    titulo="Documento não encontrado",
+                                    pal=pal,
+                                    leading_icon=ft.Icons.ARROW_BACK_ROUNDED,
+                                    on_leading=lambda e: ft.context.page.navigate(
+                                        "/notes"
+                                    ),
+                                ),
+                                ft.Container(
+                                    expand=True,
+                                    alignment=ft.Alignment.CENTER,
+                                    content=ft.Button(
+                                        "Voltar para Anotações",
+                                        bgcolor=pal.crimson,
+                                        color="#FFFFFF",
+                                        on_click=lambda e: ft.context.page.navigate(
+                                            "/notes"
+                                        ),
+                                    ),
+                                ),
+                            ],
+                        ),
                     ),
                 )
             ],
@@ -219,7 +246,7 @@ def DocumentNoteView():
         set_modificado(False)
         app_state.salvar_anotacao(nota)
         if not silencioso:
-            _notificar("Documento salvo com sucesso!")
+            _notificar("Documento salvo com sucesso!", pal.green)
 
     def voltar(e=None):
         if modificado:
@@ -438,15 +465,21 @@ def DocumentNoteView():
         nome = nota.titulo
         set_confirmar_exclusao(False)
         app_state.remover_anotacao(nota.id)
-        _notificar(f"'{nome}' excluído!")
+        _notificar(f"'{nome}' excluído!", pal.green)
         ft.context.page.navigate("/notes")
 
     dialog_exclusao = (
         ft.AlertDialog(
             modal=True,
-            title=ft.Text("Excluir Documento"),
+            bgcolor=pal.card_bg,
+            title=ft.Text(
+                "Excluir Documento",
+                weight=ft.FontWeight.BOLD,
+                color=pal.text_primary,
+            ),
             content=ft.Text(
-                f"Tem certeza que deseja excluir o documento '{nota.titulo}'?"
+                f"Tem certeza que deseja excluir o documento '{nota.titulo}'?",
+                color=pal.text_secondary,
             ),
             actions=[
                 ft.TextButton(
@@ -455,8 +488,8 @@ def DocumentNoteView():
                 ),
                 ft.Button(
                     "Excluir",
-                    bgcolor=ft.Colors.RED_700,
-                    color=ft.Colors.WHITE,
+                    bgcolor=pal.crimson,
+                    color="#FFFFFF",
                     on_click=excluir_documento,
                 ),
             ],
@@ -470,7 +503,9 @@ def DocumentNoteView():
         ft.dropdown.Option(key="sem_pasta", text="Sem pasta"),
         *[ft.dropdown.Option(key=str(p.id), text=p.nome) for p in vm.pastas],
     ]
-    valor_pasta_atual = str(nota.pasta_id) if nota.pasta_id is not None else "sem_pasta"
+    valor_pasta_atual = (
+        str(nota.pasta_id) if nota.pasta_id is not None else "sem_pasta"
+    )
 
     estilo_texto_base = ft.TextStyle(
         size=font_size,
@@ -479,7 +514,7 @@ def DocumentNoteView():
         decoration=ft.TextDecoration.UNDERLINE
         if sublinhado
         else ft.TextDecoration.NONE,
-        color=ft.Colors.WHITE,
+        color=pal.text_primary,
         height=1.45,
     )
 
@@ -491,6 +526,9 @@ def DocumentNoteView():
         base_bold=negrito,
         base_italic=italico,
         base_underline=sublinhado,
+        text_color=pal.text_primary,
+        quote_color=pal.plum if not pal.is_dark else "#93C5FD",
+        muted_color=pal.text_muted,
     )
 
     texto_limpo = (conteudo or "").strip()
@@ -500,13 +538,18 @@ def DocumentNoteView():
 
     banner_selecao: list[ft.Control] = []
     if tem_selecao and not modo_leitura:
-        trecho_sel = conteudo[selecao_ativa[0] : selecao_ativa[1]].replace("\n", " ")
+        trecho_sel = conteudo[selecao_ativa[0] : selecao_ativa[1]].replace(
+            "\n", " "
+        )
         if len(trecho_sel) > 24:
             trecho_sel = f"{trecho_sel[:24]}…"
         banner_selecao.append(
             ft.Container(
-                bgcolor=ft.Colors.BLUE_900,
-                border=ft.Border.all(1, ft.Colors.BLUE_400),
+                bgcolor=pal.plum,
+                border=ft.Border.all(
+                    1.8, "#141414" if not pal.is_dark else pal.plum_border
+                ),
+                shadow=sombra_brutal(pal, 2, 2),
                 border_radius=8,
                 padding=ft.Padding.symmetric(horizontal=10, vertical=5),
                 content=ft.Row(
@@ -521,12 +564,13 @@ def DocumentNoteView():
                                 ft.Icon(
                                     ft.Icons.TEXT_FIELDS_ROUNDED,
                                     size=15,
-                                    color=ft.Colors.BLUE_200,
+                                    color="#FFFFFF",
                                 ),
                                 ft.Text(
                                     f'Trecho selecionado: "{trecho_sel}"',
                                     size=12,
-                                    color=ft.Colors.WHITE,
+                                    weight=ft.FontWeight.BOLD,
+                                    color="#FFFFFF",
                                     max_lines=1,
                                     overflow=ft.TextOverflow.ELLIPSIS,
                                     expand=True,
@@ -540,12 +584,14 @@ def DocumentNoteView():
                                 ft.IconButton(
                                     icon=ft.Icons.FORMAT_CLEAR,
                                     icon_size=16,
+                                    icon_color="#FFFFFF",
                                     tooltip="Limpar formatação deste trecho",
                                     on_click=limpar_formatacao_selecao,
                                 ),
                                 ft.IconButton(
                                     icon=ft.Icons.CLOSE,
                                     icon_size=16,
+                                    icon_color="#FFFFFF",
                                     tooltip="Voltar a formatar o texto todo",
                                     on_click=lambda e: set_selecao_ativa(None),
                                 ),
@@ -562,8 +608,9 @@ def DocumentNoteView():
             ft.Container(
                 expand=True,
                 width=float("inf"),
-                bgcolor=ft.Colors.BLUE_GREY_900,
-                border=ft.Border.all(1, ft.Colors.WHITE_12),
+                bgcolor=pal.card_bg,
+                border=borda_brutal(pal, largura=2),
+                shadow=sombra_brutal(pal, 3, 3),
                 border_radius=12,
                 padding=16,
                 content=ft.Column(
@@ -585,8 +632,9 @@ def DocumentNoteView():
                 ft.Container(
                     expand=1,
                     width=float("inf"),
-                    bgcolor=ft.Colors.BLACK_26,
-                    border=ft.Border.all(1, ft.Colors.BLUE_700),
+                    bgcolor=pal.bg_outer_frame,
+                    border=borda_brutal(pal, largura=1.8),
+                    shadow=sombra_brutal(pal, 2, 2),
                     border_radius=12,
                     padding=12,
                     content=ft.Column(
@@ -602,13 +650,13 @@ def DocumentNoteView():
                                             ft.Icon(
                                                 ft.Icons.AUTO_AWESOME_OUTLINED,
                                                 size=13,
-                                                color=ft.Colors.BLUE_300,
+                                                color=pal.crimson_text_accent,
                                             ),
                                             ft.Text(
                                                 "Prévia Formatada (ao vivo)",
                                                 size=11,
-                                                weight=ft.FontWeight.BOLD,
-                                                color=ft.Colors.BLUE_300,
+                                                weight=ft.FontWeight.W_800,
+                                                color=pal.crimson_text_accent,
                                             ),
                                         ],
                                     ),
@@ -623,7 +671,8 @@ def DocumentNoteView():
                                         content=ft.Text(
                                             "Ocultar",
                                             size=11,
-                                            color=ft.Colors.WHITE_54,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=pal.text_muted,
                                         ),
                                     ),
                                 ],
@@ -648,8 +697,9 @@ def DocumentNoteView():
             ft.Container(
                 expand=2 if mostrar_previa_ao_vivo else True,
                 width=float("inf"),
-                bgcolor=ft.Colors.BLUE_GREY_900,
-                border=ft.Border.all(1, ft.Colors.WHITE_12),
+                bgcolor=pal.card_bg,
+                border=borda_brutal(pal, largura=2),
+                shadow=sombra_brutal(pal, 3, 3),
                 border_radius=12,
                 padding=ft.Padding.symmetric(horizontal=14, vertical=8),
                 content=ft.TextField(
@@ -657,6 +707,7 @@ def DocumentNoteView():
                     value=conteudo,
                     selection=pending_selection,
                     hint_text="Comece a digitar seu documento aqui...",
+                    hint_style=ft.TextStyle(color=pal.text_muted),
                     multiline=True,
                     min_lines=10 if mostrar_previa_ao_vivo else 14,
                     expand=True,
@@ -669,43 +720,54 @@ def DocumentNoteView():
             )
         )
 
-    return ft.View(
-        route=f"/notes/doc/{nota.id}",
-        appbar=ft.AppBar(
-            leading=ft.IconButton(
-                icon=ft.Icons.ARROW_BACK,
-                tooltip="Salvar e voltar para Anotações",
-                on_click=voltar,
-            ),
-            automatically_imply_leading=False,
-            title=ft.Text("Documento"),
-            bgcolor=ft.Colors.SURFACE_BRIGHT,
-            actions=[
-                ft.IconButton(
-                    icon=ft.Icons.VISIBILITY_OUTLINED
-                    if not modo_leitura
-                    else ft.Icons.EDIT_NOTE_ROUNDED,
-                    tooltip="Alternar Modo Leitura / Edição",
-                    on_click=lambda e: set_modo_leitura(not modo_leitura),
+    corpo = ft.SafeArea(
+        expand=True,
+        content=ft.Column(
+            expand=True,
+            spacing=0,
+            controls=[
+                barra_topo_brutal(
+                    titulo="Documento",
+                    pal=pal,
+                    leading_icon=ft.Icons.ARROW_BACK_ROUNDED,
+                    leading_tooltip="Salvar e voltar para Anotações",
+                    on_leading=voltar,
+                    actions=[
+                        botao_icone_quadrado(
+                            icone=ft.Icons.VISIBILITY_OUTLINED
+                            if not modo_leitura
+                            else ft.Icons.EDIT_NOTE_ROUNDED,
+                            pal=pal,
+                            bgcolor=pal.plum if modo_leitura else None,
+                            icon_color="#FFFFFF"
+                            if modo_leitura
+                            else pal.text_primary,
+                            tooltip="Alternar Modo Leitura / Edição",
+                            on_click=lambda e: set_modo_leitura(
+                                not modo_leitura
+                            ),
+                        ),
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.SAVE,
+                            pal=pal,
+                            bgcolor=pal.crimson if modificado else pal.green,
+                            icon_color="#FFFFFF",
+                            tooltip="Salvar documento",
+                            on_click=lambda e: aplicar_salvamento(
+                                silencioso=False
+                            ),
+                        ),
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.TRASH_2,
+                            pal=pal,
+                            bgcolor=pal.crimson_dark,
+                            icon_color="#FFFFFF",
+                            tooltip="Excluir documento",
+                            on_click=lambda e: set_confirmar_exclusao(True),
+                        ),
+                    ],
                 ),
-                ft.IconButton(
-                    icon=ft.Icons.SAVE_OUTLINED,
-                    tooltip="Salvar documento",
-                    icon_color=ft.Colors.AMBER_300 if modificado else ft.Colors.WHITE,
-                    on_click=lambda e: aplicar_salvamento(silencioso=False),
-                ),
-                ft.IconButton(
-                    icon=ft.Icons.DELETE_OUTLINE,
-                    icon_color=ft.Colors.RED_300,
-                    tooltip="Excluir documento",
-                    on_click=lambda e: set_confirmar_exclusao(True),
-                ),
-            ],
-        ),
-        controls=[
-            ft.SafeArea(
-                expand=True,
-                content=ft.Container(
+                ft.Container(
                     padding=14,
                     expand=True,
                     content=ft.Column(
@@ -720,9 +782,17 @@ def DocumentNoteView():
                                         label="Título do Documento",
                                         value=titulo,
                                         dense=True,
+                                        bgcolor=pal.input_bg,
+                                        border=ft.OutlineInputBorder(
+                                            border_radius=8,
+                                            side=ft.BorderSide(
+                                                1.8, pal.border
+                                            ),
+                                        ),
                                         text_style=ft.TextStyle(
                                             size=16,
                                             weight=ft.FontWeight.BOLD,
+                                            color=pal.text_primary,
                                         ),
                                         on_change=lambda e: (
                                             set_titulo(e.control.value),
@@ -735,13 +805,26 @@ def DocumentNoteView():
                                         value=valor_pasta_atual,
                                         options=opcoes_pastas,
                                         dense=True,
+                                        filled=True,
+                                        fill_color=pal.input_bg,
+                                        border=ft.OutlineInputBorder(
+                                            border_radius=8,
+                                            side=ft.BorderSide(
+                                                1.8, pal.border
+                                            ),
+                                        ),
+                                        text_style=ft.TextStyle(
+                                            color=pal.text_primary, size=13
+                                        ),
                                         on_select=mudar_pasta,
                                     ),
                                 ],
                             ),
-                            # Barra de ferramentas estilo Word
+                            # Barra de ferramentas estilo Word em card Neo-Brutalist
                             ft.Container(
-                                bgcolor=ft.Colors.SURFACE_BRIGHT,
+                                bgcolor=pal.card_bg,
+                                border=borda_brutal(pal, largura=1.8),
+                                shadow=sombra_brutal(pal, 2, 2),
                                 border_radius=10,
                                 padding=8,
                                 content=ft.Column(
@@ -752,50 +835,65 @@ def DocumentNoteView():
                                             spacing=6,
                                             controls=[
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="A-",
                                                     tooltip="Diminuir fonte (seleção ou documento)",
-                                                    on_click=lambda e: alterar_tamanho_fonte(-1),
+                                                    on_click=lambda e: alterar_tamanho_fonte(
+                                                        -1
+                                                    ),
                                                 ),
                                                 ft.Container(
                                                     padding=ft.Padding.symmetric(
-                                                        horizontal=6, vertical=6
+                                                        horizontal=6,
+                                                        vertical=6,
                                                     ),
                                                     alignment=ft.Alignment.CENTER,
                                                     content=ft.Text(
                                                         f"{estilo_atual['size']}pt",
                                                         size=12,
-                                                        weight=ft.FontWeight.BOLD
+                                                        weight=ft.FontWeight.W_800
                                                         if tem_selecao
-                                                        else ft.FontWeight.NORMAL,
-                                                        color=ft.Colors.BLUE_200
+                                                        else ft.FontWeight.BOLD,
+                                                        color=pal.crimson_text_accent
                                                         if tem_selecao
-                                                        else ft.Colors.WHITE_70,
+                                                        else pal.text_secondary,
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="A+",
                                                     tooltip="Aumentar fonte (seleção ou documento)",
-                                                    on_click=lambda e: alterar_tamanho_fonte(1),
+                                                    on_click=lambda e: alterar_tamanho_fonte(
+                                                        1
+                                                    ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     icone=ft.Icons.FORMAT_BOLD,
                                                     ativo=estilo_atual["bold"],
                                                     tooltip="Negrito (seleção ou documento)",
                                                     on_click=alternar_negrito,
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     icone=ft.Icons.FORMAT_ITALIC,
-                                                    ativo=estilo_atual["italic"],
+                                                    ativo=estilo_atual[
+                                                        "italic"
+                                                    ],
                                                     tooltip="Itálico (seleção ou documento)",
                                                     on_click=alternar_italico,
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     icone=ft.Icons.FORMAT_UNDERLINED,
-                                                    ativo=estilo_atual["underline"],
+                                                    ativo=estilo_atual[
+                                                        "underline"
+                                                    ],
                                                     tooltip="Sublinhado (seleção ou documento)",
                                                     on_click=alternar_sublinhado,
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     icone=ft.Icons.FORMAT_ALIGN_LEFT,
                                                     ativo=alinhamento == "left",
                                                     tooltip="Alinhar à esquerda",
@@ -804,24 +902,30 @@ def DocumentNoteView():
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     icone=ft.Icons.FORMAT_ALIGN_CENTER,
-                                                    ativo=alinhamento == "center",
+                                                    ativo=alinhamento
+                                                    == "center",
                                                     tooltip="Centralizar",
                                                     on_click=lambda e: definir_alinhamento(
                                                         "center"
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     icone=ft.Icons.FORMAT_ALIGN_RIGHT,
-                                                    ativo=alinhamento == "right",
+                                                    ativo=alinhamento
+                                                    == "right",
                                                     tooltip="Alinhar à direita",
                                                     on_click=lambda e: definir_alinhamento(
                                                         "right"
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     icone=ft.Icons.FORMAT_ALIGN_JUSTIFY,
-                                                    ativo=alinhamento == "justify",
+                                                    ativo=alinhamento
+                                                    == "justify",
                                                     tooltip="Justificar texto",
                                                     on_click=lambda e: definir_alinhamento(
                                                         "justify"
@@ -834,6 +938,7 @@ def DocumentNoteView():
                                             spacing=6,
                                             controls=[
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="H1 Título",
                                                     tooltip="Título na seleção ou linha atual",
                                                     on_click=criar_handler_bloco(
@@ -841,6 +946,7 @@ def DocumentNoteView():
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="• Lista",
                                                     tooltip="Lista com marcadores (continua no Enter)",
                                                     on_click=criar_handler_bloco(
@@ -848,6 +954,7 @@ def DocumentNoteView():
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="1. Lista",
                                                     tooltip="Lista numerada (continua no Enter)",
                                                     on_click=criar_handler_bloco(
@@ -855,6 +962,7 @@ def DocumentNoteView():
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="❝ Citação",
                                                     tooltip="Destaque / citação",
                                                     on_click=criar_handler_bloco(
@@ -862,6 +970,7 @@ def DocumentNoteView():
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="― Divisor",
                                                     tooltip="Inserir linha divisória",
                                                     on_click=criar_handler_bloco(
@@ -869,6 +978,7 @@ def DocumentNoteView():
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="Prévia",
                                                     ativo=mostrar_previa_ao_vivo
                                                     and not modo_leitura,
@@ -881,6 +991,7 @@ def DocumentNoteView():
                                                     ),
                                                 ),
                                                 BotaoToolbar(
+                                                    pal=pal,
                                                     texto="Leitura"
                                                     if not modo_leitura
                                                     else "Editar",
@@ -897,7 +1008,6 @@ def DocumentNoteView():
                             ),
                             *banner_selecao,
                             *controles_area_doc,
-                            # Barra de status estilo Word
                             ft.Row(
                                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -905,7 +1015,8 @@ def DocumentNoteView():
                                     ft.Text(
                                         f"{qtd_palavras} palavras • {qtd_caracteres} caract. • {qtd_linhas} linhas",
                                         size=11,
-                                        color=ft.Colors.WHITE_54,
+                                        weight=ft.FontWeight.W_600,
+                                        color=pal.text_muted,
                                     ),
                                     ft.Row(
                                         spacing=4,
@@ -916,16 +1027,27 @@ def DocumentNoteView():
                                                 if modificado
                                                 else ft.Icons.CHECK_CIRCLE_OUTLINE,
                                                 size=13,
-                                                color=ft.Colors.AMBER_300
+                                                color=pal.crimson_text_accent
                                                 if modificado
-                                                else ft.Colors.GREEN_400,
+                                                else (
+                                                    pal.green
+                                                    if not pal.is_dark
+                                                    else "#4ADE80"
+                                                ),
                                             ),
                                             ft.Text(
-                                                "Não salvo" if modificado else "Salvo",
-                                                size=11,
-                                                color=ft.Colors.AMBER_300
+                                                "Não salvo"
                                                 if modificado
-                                                else ft.Colors.GREEN_400,
+                                                else "Salvo",
+                                                size=11,
+                                                weight=ft.FontWeight.BOLD,
+                                                color=pal.crimson_text_accent
+                                                if modificado
+                                                else (
+                                                    pal.green
+                                                    if not pal.is_dark
+                                                    else "#4ADE80"
+                                                ),
                                             ),
                                         ],
                                     ),
@@ -934,6 +1056,14 @@ def DocumentNoteView():
                         ],
                     ),
                 ),
-            )
-        ],
+            ],
+        ),
+    )
+
+    return ft.View(
+        route=f"/notes/doc/{nota.id}",
+        bgcolor=pal.bg,
+        padding=0,
+        spacing=0,
+        controls=[envolver_shad_theme(pal, corpo)],
     )

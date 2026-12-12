@@ -6,9 +6,14 @@ from state.app_state import AppState
 
 
 def main(page: ft.Page):
-    # 1. Configurações da Janela
+    app_state = AppState()
+    app_state.fetch_dados()
+
+    eh_dark = app_state.is_dark
+
+    # 1. Configurações da Janela e Tema Inicial (White / Dark)
     page.title = "APEC - Planejamento, Execução e Controle"
-    page.theme_mode = ft.ThemeMode.DARK
+    page.theme_mode = ft.ThemeMode.DARK if eh_dark else ft.ThemeMode.LIGHT
 
     page.theme = ft.Theme(
         page_transitions=ft.PageTransitionsTheme(
@@ -19,11 +24,8 @@ def main(page: ft.Page):
         )
     )
 
-    page.window.width = 400
-    page.window.height = 800
-
-    app_state = AppState()
-    app_state.fetch_dados()
+    page.window.width = 430
+    page.window.height = 820
 
     # 2. Inicializa o serviço de notificações da Agenda em segundo plano
     servico_notificacoes = ReminderNotificationService(page)

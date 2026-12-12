@@ -1,15 +1,15 @@
 [project]
-name = "apec-flet"
-version = "0.1.0"
-description = ""
+name = "apec"
+version = "1.0.0"
+description = "APEC - Aplicativo de Planejamento, Execução e Controle"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [
-    { name = "Flet developer", email = "you@example.com" }
+    { name = "DynamicBR", email = "dmitrijnferreira@gmail.com" }
 ]
 dependencies = [
-    "flet>=0.85.3",
-    "flet-fluent-ui>=0.0.1",
+    "flet>=1.1.4",
+    "flet-ads>=1.1.4",
     "flet-notifications>=1.1.4",
     "flet-shadcn-ui>=1.1.4",
     "peewee>=4.1.0",
@@ -18,18 +18,25 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "flet-cli>=0.85.3",
-    "flet-desktop>=0.85.3",
-    "flet-web>=0.85.3",
+    "flet-cli>=1.1.4",
+    "flet-desktop>=1.1.4",
+    "flet-web>=1.1.4",
     "ruff>=0.15.20",
 ]
 
 [tool.flet]
-desktop_flavor = "light"    # Change to "full" to use flet-audio and flet-video
-org = "com.mycompany"
-product = "apec-flet"
-company = "Flet"
-copyright = "Copyright (C) 2023-2026 by Flet"
+desktop_flavor = "light"
+org = "br.com.dynamicbr"
+product = "APEC"
+company = "DynamicBR"
+copyright = "Copyright (C) 2026 DynamicBR"
+
+[tool.flet.android]
+adaptive_icon_background = "#EAE5D5"
+
+[tool.flet.splash]
+color = "#EAE5D7"
+dark_color = "#121317"
 
 [tool.flet.app]
 path = "src"
