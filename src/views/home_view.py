@@ -9,7 +9,6 @@ from theme.design_system import (
     borda_brutal,
     botao_icone_quadrado,
     envolver_shad_theme,
-    fab_quadrado_brutal,
     obter_paleta,
     sombra_brutal,
 )
@@ -133,8 +132,11 @@ def HomeView():
             scroll=ft.ScrollMode.AUTO,
             expand=True,
             controls=[
-                GastoItem(gasto=g, pal=pal, on_delete=handle_delete)
-                for g in gastos_lista
+                *[
+                    GastoItem(gasto=g, pal=pal, on_delete=handle_delete)
+                    for g in gastos_lista
+                ],
+                ft.Container(height=72),
             ],
         )
     else:
@@ -178,7 +180,7 @@ def HomeView():
 
     corpo = ft.GestureDetector(
         on_horizontal_drag_end=lambda e: (
-            ft.context.page.navigate("/stats")
+            ft.context.page.navigate("/expenses/stats")
             if e.primary_velocity and e.primary_velocity < -300
             else None
         ),
@@ -192,69 +194,101 @@ def HomeView():
                     barra_topo_brutal(
                         titulo="Controle de Gastos",
                         pal=pal,
-                        on_leading=lambda e: ft.context.page.navigate("/hub"),
+                        on_leading=lambda e: ft.context.page.navigate("/"),
                     ),
-                    ft.Container(
-                        padding=18,
+                    ft.Stack(
                         expand=True,
-                        content=ft.Column(
-                            expand=True,
-                            spacing=16,
-                            controls=[
-                                # Hero Card MEU SALDO
-                                ft.Container(
-                                    width=float("inf"),
-                                    bgcolor=pal.crimson,
-                                    border_radius=12,
-                                    border=ft.Border.all(
-                                        2,
-                                        "#141414"
-                                        if not pal.is_dark
-                                        else pal.border_strong,
-                                    ),
-                                    shadow=sombra_brutal(pal, 4, 4),
-                                    padding=ft.Padding.symmetric(
-                                        horizontal=22, vertical=20
-                                    ),
-                                    content=ft.Column(
-                                        spacing=4,
-                                        controls=[
-                                            ft.Text(
-                                                "MEU SALDO",
-                                                size=12,
-                                                weight=ft.FontWeight.W_800,
-                                                color="#E8E3D8",
-                                            ),
-                                            ft.Text(
-                                                f"R$ {saldo:.2f}",
-                                                size=42,
-                                                weight=ft.FontWeight.W_900,
-                                                color="#F4EFE6",
-                                            ),
-                                        ],
-                                    ),
-                                ),
-                                # Título Gastos Recentes com sublinhado de destaque
-                                ft.Column(
-                                    spacing=3,
+                        controls=[
+                            ft.Container(
+                                padding=18,
+                                expand=True,
+                                content=ft.Column(
+                                    expand=True,
+                                    spacing=16,
                                     controls=[
-                                        ft.Text(
-                                            "Gastos Recentes",
-                                            size=19,
-                                            weight=ft.FontWeight.W_800,
-                                            color=pal.text_primary,
-                                        ),
+                                        # Hero Card MEU SALDO
                                         ft.Container(
-                                            width=58,
-                                            height=3,
-                                            border_radius=2,
+                                            width=float("inf"),
                                             bgcolor=pal.crimson,
+                                            border_radius=12,
+                                            border=ft.Border.all(
+                                                2,
+                                                "#141414"
+                                                if not pal.is_dark
+                                                else pal.border_strong,
+                                            ),
+                                            shadow=sombra_brutal(pal, 4, 4),
+                                            padding=ft.Padding.symmetric(
+                                                horizontal=22, vertical=20
+                                            ),
+                                            content=ft.Column(
+                                                spacing=4,
+                                                controls=[
+                                                    ft.Text(
+                                                        "MEU SALDO",
+                                                        size=12,
+                                                        weight=ft.FontWeight.W_800,
+                                                        color="#E8E3D8",
+                                                    ),
+                                                    ft.Text(
+                                                        f"R$ {saldo:.2f}",
+                                                        size=42,
+                                                        weight=ft.FontWeight.W_900,
+                                                        color="#F4EFE6",
+                                                    ),
+                                                ],
+                                            ),
                                         ),
+                                        # Título Gastos Recentes com sublinhado de destaque
+                                        ft.Column(
+                                            spacing=3,
+                                            controls=[
+                                                ft.Text(
+                                                    "Gastos Recentes",
+                                                    size=19,
+                                                    weight=ft.FontWeight.W_800,
+                                                    color=pal.text_primary,
+                                                ),
+                                                ft.Container(
+                                                    width=58,
+                                                    height=3,
+                                                    border_radius=2,
+                                                    bgcolor=pal.crimson,
+                                                ),
+                                            ],
+                                        ),
+                                        conteudo_recentes,
                                     ],
                                 ),
-                                conteudo_recentes,
-                            ],
-                        ),
+                            ),
+                            # Botão verde "+" posicionado acima da barra inferior (sem cobrir Ajustes)
+                            ft.Container(
+                                right=16,
+                                bottom=16,
+                                width=54,
+                                height=54,
+                                ink=True,
+                                tooltip="Adicionar Gasto",
+                                bgcolor=pal.green,
+                                border_radius=12,
+                                border=ft.Border.all(
+                                    2,
+                                    "#141414"
+                                    if not pal.is_dark
+                                    else pal.border_strong,
+                                ),
+                                shadow=sombra_brutal(pal, 3, 3),
+                                alignment=ft.Alignment.CENTER,
+                                on_click=lambda e: ft.context.page.navigate(
+                                    "/expenses/add"
+                                ),
+                                content=ft.Icon(
+                                    shad.LucideIcons.PLUS,
+                                    size=24,
+                                    color="#FFFFFF",
+                                ),
+                            ),
+                        ],
                     ),
                     CustomNavigationBar(),
                 ],
@@ -267,12 +301,5 @@ def HomeView():
         bgcolor=pal.bg,
         padding=0,
         spacing=0,
-        floating_action_button=fab_quadrado_brutal(
-            icone=shad.LucideIcons.PLUS,
-            bgcolor=pal.green,
-            pal=pal,
-            tooltip="Adicionar Gasto",
-            on_click=lambda e: ft.context.page.navigate("/add_expense"),
-        ),
         controls=[envolver_shad_theme(pal, corpo)],
     )

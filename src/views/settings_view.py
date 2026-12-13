@@ -78,7 +78,7 @@ def SettingsView():
 
     corpo = ft.GestureDetector(
         on_horizontal_drag_end=lambda e: (
-            ft.context.page.navigate("/stats")
+            ft.context.page.navigate("/expenses/stats")
             if e.primary_velocity and e.primary_velocity > 300
             else None
         ),
@@ -92,7 +92,7 @@ def SettingsView():
                     barra_topo_brutal(
                         titulo="Configurações",
                         pal=pal,
-                        on_leading=lambda e: ft.context.page.navigate("/hub"),
+                        on_leading=lambda e: ft.context.page.navigate("/"),
                     ),
                     ft.Container(
                         padding=18,
@@ -296,7 +296,7 @@ def SettingsView():
     )
 
     return ft.View(
-        route="/settings",
+        route=ft.use_view_path() or "/expenses/settings",
         bgcolor=pal.bg,
         padding=0,
         spacing=0,

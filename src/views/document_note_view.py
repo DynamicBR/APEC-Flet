@@ -147,6 +147,45 @@ def DocumentNoteView():
 
     editor_ref = ft.Ref[ft.TextField]()
     cursor_pos_ref = ft.use_ref(len(conteudo))
+    rascunho_doc_ref = ft.use_ref(None)
+    rascunho_doc_ref.current = {
+        "nota": nota,
+        "modificado": modificado,
+        "titulo": titulo,
+        "conteudo": conteudo,
+        "font_size": font_size,
+        "negrito": negrito,
+        "italico": italico,
+        "sublinhado": sublinhado,
+        "alinhamento": alinhamento,
+        "spans": spans,
+    }
+
+    def gerenciar_autosave_unmount():
+        def _ao_desmontar():
+            dados = rascunho_doc_ref.current
+            if not dados or not dados["modificado"]:
+                return
+            n_atual = dados["nota"]
+            if (
+                n_atual is not None
+                and app_state.db_manager.obter_anotacao(n_atual.id) is not None
+            ):
+                n_atual.titulo = (dados["titulo"] or "").strip() or "Novo Documento"
+                n_atual.conteudo = dados["conteudo"]
+                n_atual.doc_font_size = dados["font_size"]
+                n_atual.doc_bold = dados["negrito"]
+                n_atual.doc_italic = dados["italico"]
+                n_atual.doc_underline = dados["sublinhado"]
+                n_atual.doc_align = dados["alinhamento"]
+                n_atual.doc_spans = serializar_spans(
+                    normalizar_spans(dados["spans"], len(dados["conteudo"]))
+                )
+                app_state.salvar_anotacao(n_atual)
+
+        return _ao_desmontar
+
+    ft.use_effect(gerenciar_autosave_unmount, [])
 
     if nota is not None and nota.id != nota_carregada_id:
         novos_spans_db = carregar_spans(nota.doc_spans)

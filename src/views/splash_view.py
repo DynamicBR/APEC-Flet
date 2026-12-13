@@ -4,19 +4,21 @@ from theme.design_system import envolver_shad_theme, obter_paleta, sombra_brutal
 
 
 @ft.component
-def SplashView():
+def SplashView(on_finish=None):
     """
-    Tela Splash exibida ao iniciar o aplicativo com a logo oficial do APEC,
-    redirecionando automaticamente para o Hub Principal (/hub).
+    Tela Splash exibida ao iniciar o aplicativo com a logo oficial do APEC.
     """
     pal = obter_paleta()
     page = ft.context.page
     cancelado_ref = ft.use_ref(False)
 
-    def ir_para_home(e=None):
+    def concluir_splash(e=None):
         if not cancelado_ref.current:
             cancelado_ref.current = True
-            page.navigate("/hub")
+            if on_finish is not None:
+                on_finish()
+            else:
+                page.navigate("/")
 
     def iniciar_timer():
         cancelado_ref.current = False
@@ -24,9 +26,12 @@ def SplashView():
         async def _aguardar():
             try:
                 await asyncio.sleep(1.8)
-                if not cancelado_ref.current and (page.route in (None, "", "/", "/splash")):
+                if not cancelado_ref.current:
                     cancelado_ref.current = True
-                    page.navigate("/hub")
+                    if on_finish is not None:
+                        on_finish()
+                    elif page.route in (None, "", "/", "/splash"):
+                        page.navigate("/")
             except asyncio.CancelledError:
                 pass
             except Exception:
@@ -48,7 +53,7 @@ def SplashView():
         content=ft.Container(
             expand=True,
             ink=True,
-            on_click=ir_para_home,
+            on_click=concluir_splash,
             bgcolor=pal.bg,
             padding=24,
             alignment=ft.Alignment.CENTER,
@@ -83,7 +88,7 @@ def SplashView():
     )
 
     return ft.View(
-        route="/",
+        route="/splash",
         bgcolor=pal.bg,
         padding=0,
         spacing=0,

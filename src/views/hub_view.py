@@ -296,7 +296,7 @@ def HubView():
     )
 
     return ft.View(
-        route="/hub",
+        route=ft.use_view_path() or "/",
         bgcolor=pal.bg,
         padding=0,
         spacing=0,

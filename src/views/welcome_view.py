@@ -78,7 +78,7 @@ def WelcomeView():
                                     ft.Container(
                                         ink=True,
                                         on_click=lambda e: ft.context.page.navigate(
-                                            "/hub"
+                                            "/"
                                         ),
                                         bgcolor=pal.crimson,
                                         border_radius=10,

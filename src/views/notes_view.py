@@ -1177,7 +1177,7 @@ def NotesView():
                 barra_topo_brutal(
                     titulo="Anotações & Tarefas",
                     pal=pal,
-                    on_leading=lambda e: ft.context.page.navigate("/hub"),
+                    on_leading=lambda e: ft.context.page.navigate("/"),
                     actions=[
                         botao_icone_quadrado(
                             icone=shad.LucideIcons.FOLDER_PLUS,

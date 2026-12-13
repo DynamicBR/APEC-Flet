@@ -11,15 +11,29 @@ def CustomNavigationBar():
     pal = obter_paleta()
 
     selected_index = 0
-    if ft.is_route_active("/stats"):
+    if ft.is_route_active("/expenses/stats") or ft.is_route_active("/stats"):
         selected_index = 1
-    elif ft.is_route_active("/settings"):
+    elif ft.is_route_active("/expenses/settings") or ft.is_route_active(
+        "/settings"
+    ):
         selected_index = 2
 
     itens = [
         (0, "Gastos", shad.LucideIcons.WALLET, "/expenses", pal.crimson),
-        (1, "Estatísticas", shad.LucideIcons.PIE_CHART, "/stats", pal.crimson),
-        (2, "Ajustes", shad.LucideIcons.SETTINGS, "/settings", pal.plum),
+        (
+            1,
+            "Estatísticas",
+            shad.LucideIcons.PIE_CHART,
+            "/expenses/stats",
+            pal.crimson,
+        ),
+        (
+            2,
+            "Ajustes",
+            shad.LucideIcons.SETTINGS,
+            "/expenses/settings",
+            pal.plum,
+        ),
     ]
 
     colunas: list[ft.Control] = []
@@ -27,7 +41,9 @@ def CustomNavigationBar():
         ativo = selected_index == idx
         cor_texto = "#FFFFFF" if ativo else pal.text_primary
         borda_esq = (
-            ft.BorderSide(1.5, pal.border) if idx > 0 else ft.BorderSide(0, pal.nav_bg)
+            ft.BorderSide(1.5, pal.border)
+            if idx > 0
+            else ft.BorderSide(0, pal.nav_bg)
         )
 
         colunas.append(
@@ -48,7 +64,9 @@ def CustomNavigationBar():
                         ft.Text(
                             rotulo,
                             size=11,
-                            weight=ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500,
+                            weight=ft.FontWeight.BOLD
+                            if ativo
+                            else ft.FontWeight.W_500,
                             color=cor_texto,
                         ),
                     ],

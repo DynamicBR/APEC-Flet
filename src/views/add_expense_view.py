@@ -226,7 +226,7 @@ def AddExpenseView():
     )
 
     return ft.View(
-        route="/add_expense",
+        route=ft.use_view_path() or "/expenses/add",
         bgcolor=pal.bg,
         padding=0,
         spacing=0,

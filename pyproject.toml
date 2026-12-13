@@ -9,7 +9,6 @@ authors = [
 ]
 dependencies = [
     "flet>=1.1.4",
-    "flet-ads>=1.1.4",
     "flet-notifications>=1.1.4",
     "flet-shadcn-ui>=1.1.4",
     "peewee>=4.1.0",

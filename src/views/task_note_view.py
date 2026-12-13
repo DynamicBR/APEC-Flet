@@ -171,6 +171,24 @@ def TaskNoteView():
     texto_edicao_item, set_texto_edicao_item = ft.use_state("")
 
     nova_tarefa_ref = ft.Ref[ft.TextField]()
+    rascunho_titulo_ref = ft.use_ref({"nota": nota, "titulo": titulo})
+    rascunho_titulo_ref.current = {"nota": nota, "titulo": titulo}
+
+    def gerenciar_autosave_unmount():
+        def _ao_desmontar():
+            dados = rascunho_titulo_ref.current
+            n_atual = dados["nota"]
+            if n_atual is not None:
+                limpo = (dados["titulo"] or "").strip() or "Lista de Tarefas"
+                if limpo != n_atual.titulo:
+                    # Verifica se a nota ainda existe no banco antes de salvar
+                    if app_state.db_manager.obter_anotacao(n_atual.id) is not None:
+                        n_atual.titulo = limpo
+                        app_state.salvar_anotacao(n_atual)
+
+        return _ao_desmontar
+
+    ft.use_effect(gerenciar_autosave_unmount, [])
 
     if nota is not None and nota.id != nota_carregada_id:
         set_nota_carregada_id(nota.id)

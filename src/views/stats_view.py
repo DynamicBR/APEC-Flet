@@ -194,7 +194,7 @@ def StatsView():
         if e.primary_velocity and e.primary_velocity > 300:
             ft.context.page.navigate("/expenses")
         elif e.primary_velocity and e.primary_velocity < -300:
-            ft.context.page.navigate("/settings")
+            ft.context.page.navigate("/expenses/settings")
 
     corpo = ft.GestureDetector(
         on_horizontal_drag_end=handle_swipe,
@@ -208,7 +208,7 @@ def StatsView():
                     barra_topo_brutal(
                         titulo="Estatísticas",
                         pal=pal,
-                        on_leading=lambda e: ft.context.page.navigate("/hub"),
+                        on_leading=lambda e: ft.context.page.navigate("/"),
                     ),
                     ft.Container(
                         padding=18,
@@ -354,7 +354,7 @@ def StatsView():
     )
 
     return ft.View(
-        route="/stats",
+        route=ft.use_view_path() or "/expenses/stats",
         bgcolor=pal.bg,
         padding=0,
         spacing=0,

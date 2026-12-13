@@ -805,7 +805,7 @@ def AgendaView():
                     leading_bgcolor=pal.crimson
                     if pal.is_dark
                     else pal.plum_dark,
-                    on_leading=lambda e: ft.context.page.navigate("/hub"),
+                    on_leading=lambda e: ft.context.page.navigate("/"),
                     actions=[
                         botao_icone_quadrado(
                             icone=shad.LucideIcons.CALENDAR,
