@@ -10,6 +10,11 @@ from theme.design_system import (
     obter_paleta,
     sombra_brutal,
 )
+from utils.document_export import (
+    gerar_docx_bytes,
+    gerar_nome_arquivo,
+    gerar_pdf_bytes,
+)
 from utils.rich_text_utils import (
     TAMANHOS_FONTE,
     ajustar_spans_apos_edicao,
@@ -144,9 +149,13 @@ def DocumentNoteView():
     modo_leitura, set_modo_leitura = ft.use_state(False)
     modificado, set_modificado = ft.use_state(False)
     confirmar_exclusao, set_confirmar_exclusao = ft.use_state(False)
+    mostrar_exportar, set_mostrar_exportar = ft.use_state(False)
+    exportando, set_exportando = ft.use_state(False)
 
     editor_ref = ft.Ref[ft.TextField]()
     cursor_pos_ref = ft.use_ref(len(conteudo))
+    share_ref = ft.use_ref(None)
+    picker_ref = ft.use_ref(None)
     rascunho_doc_ref = ft.use_ref(None)
     rascunho_doc_ref.current = {
         "nota": nota,
@@ -432,22 +441,6 @@ def DocumentNoteView():
         set_sublinhado(not sublinhado)
         set_modificado(True)
 
-    def limpar_formatacao_selecao(e=None):
-        if not tem_selecao:
-            return
-        s, fim = selecao_ativa
-        novos = []
-        for sp in spans:
-            if sp["end"] <= s or sp["start"] >= fim:
-                novos.append(sp)
-            else:
-                if sp["start"] < s:
-                    novos.append({**sp, "end": s})
-                if sp["end"] > fim:
-                    novos.append({**sp, "start": fim})
-        set_spans(normalizar_spans(novos, len(conteudo)))
-        set_modificado(True)
-
     def definir_alinhamento(novo_align: str):
         set_alinhamento(novo_align)
         set_modificado(True)
@@ -507,6 +500,96 @@ def DocumentNoteView():
         _notificar(f"'{nome}' excluído!", pal.green)
         ft.context.page.navigate("/notes")
 
+    async def executar_exportacao(formato: str, modo: str):
+        if exportando:
+            return
+        set_exportando(True)
+        try:
+            titulo_doc = titulo.strip() or "Novo Documento"
+            spans_limpos = normalizar_spans(spans, len(conteudo))
+            if formato == "pdf":
+                dados = gerar_pdf_bytes(
+                    titulo_doc,
+                    conteudo,
+                    spans_limpos,
+                    base_size=font_size,
+                    base_bold=negrito,
+                    base_italic=italico,
+                    base_underline=sublinhado,
+                    align=alinhamento,
+                )
+                mime_type = "application/pdf"
+            else:
+                dados = gerar_docx_bytes(
+                    titulo_doc,
+                    conteudo,
+                    spans_limpos,
+                    base_size=font_size,
+                    base_bold=negrito,
+                    base_italic=italico,
+                    base_underline=sublinhado,
+                    align=alinhamento,
+                )
+                mime_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+            nome_arquivo = gerar_nome_arquivo(titulo_doc, formato)
+            set_mostrar_exportar(False)
+
+            async def _salvar_com_picker():
+                if picker_ref.current is None:
+                    picker = ft.FilePicker()
+                    picker_ref.current = (picker,)
+                    ft.context.page.update()
+                else:
+                    picker = picker_ref.current[0]
+                caminho = await picker.save_file(
+                    dialog_title=f"Salvar documento em {formato.upper()}",
+                    file_name=nome_arquivo,
+                    file_type=ft.FilePickerFileType.CUSTOM,
+                    allowed_extensions=[formato],
+                    src_bytes=dados,
+                )
+                if caminho:
+                    _notificar(f"Arquivo '{nome_arquivo}' salvo!", pal.green)
+                elif ft.context.page.web or ft.context.page.platform.is_mobile():
+                    _notificar(f"Exportação '{nome_arquivo}' concluída!", pal.green)
+
+            if modo == "share":
+                try:
+                    if share_ref.current is None:
+                        svc = ft.Share()
+                        share_ref.current = (svc,)
+                        ft.context.page.update()
+                    else:
+                        svc = share_ref.current[0]
+                    res = await svc.share_files(
+                        [
+                            ft.ShareFile.from_bytes(
+                                dados, mime_type=mime_type, name=nome_arquivo
+                            )
+                        ],
+                        title=titulo_doc,
+                        subject=titulo_doc,
+                    )
+                    if res.status == ft.ShareResultStatus.UNAVAILABLE:
+                        await _salvar_com_picker()
+                    elif res.status == ft.ShareResultStatus.SUCCESS:
+                        _notificar(f"'{nome_arquivo}' compartilhado!", pal.green)
+                except (ft.FletException, OSError, RuntimeError, ValueError, TypeError):
+                    await _salvar_com_picker()
+            else:
+                await _salvar_com_picker()
+        except (ft.FletException, OSError, RuntimeError, ValueError, TypeError) as ex:
+            _notificar(f"Erro ao exportar documento: {ex}", pal.crimson)
+        finally:
+            set_exportando(False)
+
+    def criar_handler_exportar(formato: str, modo: str):
+        async def _handler(e):
+            await executar_exportacao(formato, modo)
+
+        return _handler
+
     dialog_exclusao = (
         ft.AlertDialog(
             modal=True,
@@ -536,7 +619,201 @@ def DocumentNoteView():
         if confirmar_exclusao
         else None
     )
-    ft.use_dialog(dialog_exclusao)
+
+    dialog_exportar = (
+        ft.AlertDialog(
+            modal=True,
+            bgcolor=pal.card_bg,
+            title=ft.Row(
+                spacing=8,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Icon(shad.LucideIcons.SHARE_2, size=18, color=pal.crimson),
+                    ft.Text(
+                        "Exportar e Compartilhar",
+                        weight=ft.FontWeight.BOLD,
+                        color=pal.text_primary,
+                        size=17,
+                    ),
+                ],
+            ),
+            content=ft.Column(
+                tight=True,
+                spacing=10,
+                width=320,
+                controls=[
+                    ft.Text(
+                        "Escolha o formato para enviar para outras pessoas ou salvar uma cópia:",
+                        size=12,
+                        color=pal.text_secondary,
+                    ),
+                    ft.Container(
+                        ink=True,
+                        on_click=criar_handler_exportar("pdf", "share"),
+                        bgcolor=pal.crimson,
+                        border=borda_brutal(pal, largura=1.8),
+                        shadow=sombra_brutal(pal, 2, 2),
+                        border_radius=10,
+                        padding=ft.Padding.symmetric(horizontal=14, vertical=11),
+                        content=ft.Row(
+                            spacing=10,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=[
+                                ft.Icon(
+                                    ft.Icons.PICTURE_AS_PDF_ROUNDED,
+                                    color="#FFFFFF",
+                                    size=20,
+                                ),
+                                ft.Column(
+                                    spacing=1,
+                                    expand=True,
+                                    controls=[
+                                        ft.Text(
+                                            "Compartilhar PDF (.pdf)",
+                                            size=13,
+                                            weight=ft.FontWeight.BOLD,
+                                            color="#FFFFFF",
+                                        ),
+                                        ft.Text(
+                                            "Pronto para leitura e impressão",
+                                            size=11,
+                                            color="#F5E6E6",
+                                        ),
+                                    ],
+                                ),
+                                ft.Icon(
+                                    ft.Icons.CHEVRON_RIGHT_ROUNDED,
+                                    color="#FFFFFF",
+                                    size=18,
+                                ),
+                            ],
+                        ),
+                    ),
+                    ft.Container(
+                        ink=True,
+                        on_click=criar_handler_exportar("docx", "share"),
+                        bgcolor=pal.plum,
+                        border=borda_brutal(pal, largura=1.8),
+                        shadow=sombra_brutal(pal, 2, 2),
+                        border_radius=10,
+                        padding=ft.Padding.symmetric(horizontal=14, vertical=11),
+                        content=ft.Row(
+                            spacing=10,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=[
+                                ft.Icon(
+                                    ft.Icons.DESCRIPTION_ROUNDED,
+                                    color="#FFFFFF",
+                                    size=20,
+                                ),
+                                ft.Column(
+                                    spacing=1,
+                                    expand=True,
+                                    controls=[
+                                        ft.Text(
+                                            "Compartilhar Word (.docx)",
+                                            size=13,
+                                            weight=ft.FontWeight.BOLD,
+                                            color="#FFFFFF",
+                                        ),
+                                        ft.Text(
+                                            "Editável no Word e Google Docs",
+                                            size=11,
+                                            color="#EDE0EA",
+                                        ),
+                                    ],
+                                ),
+                                ft.Icon(
+                                    ft.Icons.CHEVRON_RIGHT_ROUNDED,
+                                    color="#FFFFFF",
+                                    size=18,
+                                ),
+                            ],
+                        ),
+                    ),
+                    ft.Divider(height=6, color=pal.border),
+                    ft.Text(
+                        "Ou salvar cópia no dispositivo:",
+                        size=11,
+                        weight=ft.FontWeight.BOLD,
+                        color=pal.text_muted,
+                    ),
+                    ft.Row(
+                        spacing=8,
+                        controls=[
+                            ft.Container(
+                                expand=True,
+                                ink=True,
+                                on_click=criar_handler_exportar("pdf", "save"),
+                                bgcolor=pal.input_bg,
+                                border=borda_brutal(pal, largura=1.5),
+                                border_radius=8,
+                                padding=ft.Padding.symmetric(
+                                    horizontal=10, vertical=9
+                                ),
+                                alignment=ft.Alignment.CENTER,
+                                content=ft.Row(
+                                    alignment=ft.MainAxisAlignment.CENTER,
+                                    spacing=5,
+                                    controls=[
+                                        ft.Icon(
+                                            shad.LucideIcons.DOWNLOAD,
+                                            size=15,
+                                            color=pal.text_primary,
+                                        ),
+                                        ft.Text(
+                                            "Salvar .pdf",
+                                            size=12,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=pal.text_primary,
+                                        ),
+                                    ],
+                                ),
+                            ),
+                            ft.Container(
+                                expand=True,
+                                ink=True,
+                                on_click=criar_handler_exportar("docx", "save"),
+                                bgcolor=pal.input_bg,
+                                border=borda_brutal(pal, largura=1.5),
+                                border_radius=8,
+                                padding=ft.Padding.symmetric(
+                                    horizontal=10, vertical=9
+                                ),
+                                alignment=ft.Alignment.CENTER,
+                                content=ft.Row(
+                                    alignment=ft.MainAxisAlignment.CENTER,
+                                    spacing=5,
+                                    controls=[
+                                        ft.Icon(
+                                            shad.LucideIcons.DOWNLOAD,
+                                            size=15,
+                                            color=pal.text_primary,
+                                        ),
+                                        ft.Text(
+                                            "Salvar .docx",
+                                            size=12,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=pal.text_primary,
+                                        ),
+                                    ],
+                                ),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            actions=[
+                ft.TextButton(
+                    "Fechar",
+                    on_click=lambda e: set_mostrar_exportar(False),
+                ),
+            ],
+        )
+        if mostrar_exportar
+        else None
+    )
+    ft.use_dialog(dialog_exclusao or dialog_exportar)
 
     opcoes_pastas = [
         ft.dropdown.Option(key="sem_pasta", text="Sem pasta"),
@@ -574,72 +851,6 @@ def DocumentNoteView():
     qtd_palavras = len(texto_limpo.split()) if texto_limpo else 0
     qtd_caracteres = len(conteudo or "")
     qtd_linhas = len((conteudo or "").splitlines()) or (1 if texto_limpo else 0)
-
-    banner_selecao: list[ft.Control] = []
-    if tem_selecao and not modo_leitura:
-        trecho_sel = conteudo[selecao_ativa[0] : selecao_ativa[1]].replace(
-            "\n", " "
-        )
-        if len(trecho_sel) > 24:
-            trecho_sel = f"{trecho_sel[:24]}…"
-        banner_selecao.append(
-            ft.Container(
-                bgcolor=pal.plum,
-                border=ft.Border.all(
-                    1.8, "#141414" if not pal.is_dark else pal.plum_border
-                ),
-                shadow=sombra_brutal(pal, 2, 2),
-                border_radius=8,
-                padding=ft.Padding.symmetric(horizontal=10, vertical=5),
-                content=ft.Row(
-                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        ft.Row(
-                            spacing=6,
-                            expand=True,
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                            controls=[
-                                ft.Icon(
-                                    ft.Icons.TEXT_FIELDS_ROUNDED,
-                                    size=15,
-                                    color="#FFFFFF",
-                                ),
-                                ft.Text(
-                                    f'Trecho selecionado: "{trecho_sel}"',
-                                    size=12,
-                                    weight=ft.FontWeight.BOLD,
-                                    color="#FFFFFF",
-                                    max_lines=1,
-                                    overflow=ft.TextOverflow.ELLIPSIS,
-                                    expand=True,
-                                ),
-                            ],
-                        ),
-                        ft.Row(
-                            tight=True,
-                            spacing=2,
-                            controls=[
-                                ft.IconButton(
-                                    icon=ft.Icons.FORMAT_CLEAR,
-                                    icon_size=16,
-                                    icon_color="#FFFFFF",
-                                    tooltip="Limpar formatação deste trecho",
-                                    on_click=limpar_formatacao_selecao,
-                                ),
-                                ft.IconButton(
-                                    icon=ft.Icons.CLOSE,
-                                    icon_size=16,
-                                    icon_color="#FFFFFF",
-                                    tooltip="Voltar a formatar o texto todo",
-                                    on_click=lambda e: set_selecao_ativa(None),
-                                ),
-                            ],
-                        ),
-                    ],
-                ),
-            )
-        )
 
     controles_area_doc: list[ft.Control] = []
     if modo_leitura:
@@ -785,6 +996,14 @@ def DocumentNoteView():
                             on_click=lambda e: set_modo_leitura(
                                 not modo_leitura
                             ),
+                        ),
+                        botao_icone_quadrado(
+                            icone=shad.LucideIcons.SHARE_2,
+                            pal=pal,
+                            bgcolor=pal.plum_dark,
+                            icon_color="#FFFFFF",
+                            tooltip="Exportar / Compartilhar (PDF / DOCX)",
+                            on_click=lambda e: set_mostrar_exportar(True),
                         ),
                         botao_icone_quadrado(
                             icone=shad.LucideIcons.SAVE,
@@ -1045,7 +1264,6 @@ def DocumentNoteView():
                                     ],
                                 ),
                             ),
-                            *banner_selecao,
                             *controles_area_doc,
                             ft.Row(
                                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
